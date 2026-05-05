@@ -1,0 +1,19 @@
+{
+  "name": "tiktok-darkroom",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local-first TikTok slideshow archiver with a film-processing inspired UI",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,magenta \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "npm run dev --workspace=server",
+    "dev:client": "npm run dev --workspace=client",
+    "build": "npm run build --workspace=server && npm run build --workspace=client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
