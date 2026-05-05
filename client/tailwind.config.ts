@@ -7,21 +7,21 @@ export default {
   theme: {
     extend: {
       colors: {
-        'dk-bg': '#1A1A1B',
-        'dk-surface': '#242425',
-        'dk-surface-hover': '#2E2E30',
-        'dk-silver': '#C0C0C0',
-        'dk-silver-dim': '#8A8A8A',
-        'dk-red': '#E63946',
-        'dk-white': '#F5F0E8',
+        'dk-bg': 'var(--dk-bg)',
+        'dk-surface': 'var(--dk-surface)',
+        'dk-surface-hover': 'var(--dk-surface-hover)',
+        'dk-silver': 'var(--dk-silver)',
+        'dk-silver-dim': 'var(--dk-silver-dim)',
+        'dk-accent': 'var(--dk-accent)',
+        'dk-white': 'var(--dk-white)',
       },
       fontFamily: {
         mono: ['"JetBrains Mono"', '"Courier New"', 'monospace'],
-        body: ['Outfit', 'system-ui', 'sans-serif'],
+        display: ['"Playfair Display"', 'serif'],
+        body: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        'polaroid': '2px 4px 12px rgba(0,0,0,0.5)',
-        'red-glow': '0 0 12px rgba(230, 57, 70, 0.25)',
+        'diffused': '0 20px 40px -15px rgba(0,0,0,0.05)',
       },
     },
   },

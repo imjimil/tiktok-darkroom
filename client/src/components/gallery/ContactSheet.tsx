@@ -1,18 +1,13 @@
-import { useCallback, useMemo } from 'react';
-import { FixedSizeGrid } from 'react-window';
-import AutoSizer from 'react-virtualized-auto-sizer';
+import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { useExtractionStore } from '../../stores/useExtractionStore';
 import { useUIStore } from '../../stores/useUIStore';
 import { ContactSheetCell } from './ContactSheetCell';
-import { FilmGrainOverlay } from './FilmGrainOverlay';
-
-const GAP = 8;
-const MIN_COLS_MOBILE = 2;
-const MIN_COLS_DESKTOP = 4;
 
 export function ContactSheet() {
   const { downloaded } = useExtractionStore();
   const { setViewMode, selectImage } = useUIStore();
+  const [displayLimit, setDisplayLimit] = useState(50);
+  const observerTarget = useRef<HTMLDivElement>(null);
 
   const handleClick = useCallback(
     (index: number) => {
@@ -23,84 +18,58 @@ export function ContactSheet() {
   );
 
   const images = useMemo(() => downloaded, [downloaded]);
+  const displayedImages = images.slice(0, displayLimit);
 
-  if (images.length === 0) {
-    return (
-      <div className="min-h-[100dvh] flex items-center justify-center p-6">
-        <div className="text-center">
-          <p className="font-mono text-sm text-dk-silver-dim">No images developed yet</p>
-          <p className="font-mono text-xs text-dk-silver-dim/50 mt-2">
-            Start extraction to populate the contact sheet
-          </p>
-        </div>
-      </div>
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && displayLimit < images.length) {
+          setDisplayLimit((prev) => Math.min(prev + 50, images.length));
+        }
+      },
+      { threshold: 0.1 }
     );
-  }
+
+    if (observerTarget.current) {
+      observer.observe(observerTarget.current);
+    }
+
+    return () => observer.disconnect();
+  }, [displayLimit, images.length]);
+
+  if (images.length === 0) return null;
 
   return (
-    <div className="min-h-[100dvh] w-full relative film-grain bg-dk-bg">
-      <FilmGrainOverlay opacity={0.03} />
-
+    <div className="min-h-[100dvh] w-full relative bg-dk-bg p-6 md:p-16">
       {/* Header strip */}
-      <div className="h-10 liquid-glass border-b border-dk-silver-dim/10 flex items-center justify-between px-4 sm:px-6 relative z-20">
-        <span className="negative-index">
-          CONTACT SHEET
-        </span>
-        <span className="font-mono text-[10px] text-dk-silver-dim">
-          {images.length} FRAMES
+      <div className="flex flex-col md:flex-row md:items-end justify-between mb-16 border-b border-black/5 pb-8 gap-4">
+        <h2 className="font-display italic text-5xl md:text-7xl text-dk-silver leading-none">
+          Archive
+        </h2>
+        <span className="font-mono text-[10px] text-dk-silver-dim uppercase tracking-[0.2em] bg-black/5 px-4 py-2 rounded-full">
+          {images.length} Frames Extracted
         </span>
       </div>
 
-      {/* Virtualized grid */}
-      <div className="h-[calc(100dvh-2.5rem)] pb-24 md:pb-0 px-2 sm:px-4 pt-4">
-        <AutoSizer>
-          {({ height, width }) => {
-            const isMobile = width < 768;
-            const targetCellSize = isMobile ? 150 : 200;
-            const minCols = isMobile ? MIN_COLS_MOBILE : MIN_COLS_DESKTOP;
-            
-            const columnCount = Math.max(minCols, Math.floor(width / (targetCellSize + GAP)));
-            const cellWidth = (width - (GAP * (columnCount - 1))) / columnCount;
-            const cellHeight = cellWidth * 1.25; // 4:5 aspect ratio
-            const rowCount = Math.ceil(images.length / columnCount);
-
-            return (
-              <FixedSizeGrid
-                className="custom-scrollbar"
-                columnCount={columnCount}
-                columnWidth={cellWidth + GAP}
-                height={height}
-                rowCount={rowCount}
-                rowHeight={cellHeight + GAP}
-                width={width}
-                overscanRowCount={3}
-                itemData={{ images, columnCount, handleClick }}
-              >
-                {({ columnIndex, rowIndex, style, data }) => {
-                  const idx = rowIndex * data.columnCount + columnIndex;
-                  if (idx >= data.images.length) return null;
-
-                  return (
-                    <ContactSheetCell
-                      image={data.images[idx]}
-                      index={idx}
-                      row={rowIndex}
-                      onClick={data.handleClick}
-                      style={{
-                        ...style,
-                        width: Number(style.width) - GAP,
-                        height: Number(style.height) - GAP,
-                        left: Number(style.left),
-                        top: Number(style.top),
-                      }}
-                    />
-                  );
-                }}
-              </FixedSizeGrid>
-            );
-          }}
-        </AutoSizer>
+      {/* Elegant Masonry Grid */}
+      <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-6 md:gap-8 pb-32">
+        {displayedImages.map((image, index) => (
+          <div key={`${image.postId}-${image.index}`} className="break-inside-avoid mb-6 md:mb-8">
+            <ContactSheetCell
+              image={image}
+              index={index}
+              onClick={handleClick}
+            />
+          </div>
+        ))}
       </div>
+
+      {/* Loading trigger */}
+      {displayLimit < images.length && (
+        <div ref={observerTarget} className="h-32 w-full flex items-center justify-center">
+          <div className="w-8 h-8 border-2 border-dk-accent border-t-transparent rounded-full animate-spin" />
+        </div>
+      )}
     </div>
   );
 }
