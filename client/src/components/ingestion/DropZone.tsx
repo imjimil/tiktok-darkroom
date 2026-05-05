@@ -2,11 +2,13 @@ import { useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useIngestionStore } from '../../stores/useIngestionStore';
 import { useUIStore } from '../../stores/useUIStore';
+import { useExtractionStore } from '../../stores/useExtractionStore';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export function DropZone() {
   const { ingestFile, status, parseError, stats, fileName, clearData } = useIngestionStore();
   const { setViewMode } = useUIStore();
+  const { startExtraction } = useExtractionStore();
 
   const onDrop = useCallback(
     (acceptedFiles: File[]) => {
@@ -125,13 +127,20 @@ export function DropZone() {
 
               <div className="flex gap-4">
                 <button
-                  onClick={() => setViewMode('queue')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    startExtraction();
+                    setViewMode('queue');
+                  }}
                   className="h-14 px-10 bg-dk-silver text-white rounded-full font-body text-sm hover:bg-black transition-all duration-500 shadow-lg"
                 >
-                  Proceed
+                  Develop Archive
                 </button>
                 <button
-                  onClick={clearData}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    clearData();
+                  }}
                   className="h-14 px-10 bg-transparent text-dk-silver-dim rounded-full font-body text-sm hover:text-dk-silver hover:bg-black/5 transition-all duration-500"
                 >
                   Clear

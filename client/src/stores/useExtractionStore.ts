@@ -1,8 +1,3 @@
-// ──────────────────────────────────────────────
-// TikTok Darkroom — Extraction Store (Zustand)
-// ──────────────────────────────────────────────
-// Manages the download queue, progress, and results.
-
 import { create } from 'zustand';
 import type { SlideshowItem, DownloadedImage, FailedItem } from '../types';
 import { identifySlideshows, downloadSlideshowImages } from '../services/extractionQueue';
@@ -10,25 +5,27 @@ import { fileSystemService } from '../services/fileSystem';
 import { useIngestionStore } from './useIngestionStore';
 
 interface ExtractionState {
-  // Phase tracking
-  phase: 'idle' | 'selecting-dir' | 'identifying' | 'downloading' | 'paused' | 'complete';
+  // Unified phases
+  phase: 'idle' | 'selecting-storage' | 'extracting' | 'paused' | 'complete' | 'error';
+  storageMethod: 'native' | 'zip' | null;
 
-  // Phase 1 results
+  // Unified progress
+  cursorIndex: number;
+  totalLinks: number;
+  savedPhotos: number;
+
+  // Data
   slideshows: SlideshowItem[];
   skippedVideos: string[];
-  identifyProgress: { current: number; total: number };
-
-  // Phase 2 results
   downloaded: DownloadedImage[];
   failed: FailedItem[];
-  downloadProgress: { current: number; total: number };
 
   // Control
   abortController: AbortController | null;
   outputDir: string | null;
 
   // Actions
-  startExtraction: () => Promise<void>;
+  startExtraction: (method?: 'native' | 'zip') => Promise<void>;
   pause: () => void;
   resume: () => Promise<void>;
   retryFailed: () => Promise<void>;
@@ -37,187 +34,155 @@ interface ExtractionState {
 
 export const useExtractionStore = create<ExtractionState>((set, get) => ({
   phase: 'idle',
+  storageMethod: null,
+  cursorIndex: 0,
+  totalLinks: 0,
+  savedPhotos: 0,
+
   slideshows: [],
   skippedVideos: [],
-  identifyProgress: { current: 0, total: 0 },
   downloaded: [],
   failed: [],
-  downloadProgress: { current: 0, total: 0 },
+
   abortController: null,
   outputDir: null,
 
-  startExtraction: async () => {
+  startExtraction: async (method?: 'native' | 'zip') => {
     const links = useIngestionStore.getState().parsedLinks;
     if (links.length === 0) return;
 
-    // Step 1: Select output directory
-    set({ phase: 'selecting-dir' });
-    try {
-      const dirName = await fileSystemService.selectDirectory();
-      set({ outputDir: dirName });
-    } catch {
-      set({ phase: 'idle' });
+    // Step 1: Storage Selection
+    if (!method) {
+      set({ phase: 'selecting-storage', totalLinks: links.length });
       return;
     }
 
+    set({ storageMethod: method });
+
+    // Step 2: Initialize File System
+    if (method === 'native') {
+      try {
+        const dirName = await fileSystemService.selectDirectory();
+        set({ outputDir: dirName });
+      } catch (err: any) {
+        if (err.message === 'USER_CANCELLED') {
+          set({ phase: 'selecting-storage', storageMethod: null });
+        } else {
+          set({ phase: 'error' });
+        }
+        return;
+      }
+    } else {
+      fileSystemService.forceZipFallback();
+      set({ outputDir: 'Downloads (ZIP)' });
+    }
+
+    // Step 3: Setup Loop State
     const controller = new AbortController();
     set({
-      phase: 'identifying',
+      phase: 'extracting',
       abortController: controller,
+      cursorIndex: 0, // Fresh start
+      savedPhotos: 0,
       slideshows: [],
       skippedVideos: [],
       failed: [],
       downloaded: [],
-      identifyProgress: { current: 0, total: links.length },
-      downloadProgress: { current: 0, total: 0 },
     });
 
-    // We'll process in batches to keep the UI responsive and start downloads early
-    const BATCH_SIZE = 10;
-    for (let i = 0; i < links.length; i += BATCH_SIZE) {
-      if (controller.signal.aborted) break;
-
-      const batch = links.slice(i, i + BATCH_SIZE);
-      
-      // Phase 1: Identify this batch
-      const identResult = await identifySlideshows(
-        batch,
-        (update) => {
-          set((state) => ({
-            identifyProgress: { 
-              current: i + update.current, 
-              total: links.length 
-            },
-            slideshows: update.result?.slideshow
-              ? [...state.slideshows, update.result.slideshow]
-              : state.slideshows,
-            skippedVideos: update.result?.type === 'video'
-              ? [...state.skippedVideos, update.item || '']
-              : state.skippedVideos,
-            failed: update.result?.failed
-              ? [...state.failed, update.result.failed]
-              : state.failed,
-          }));
-        },
-        controller.signal
-      );
-
-      if (controller.signal.aborted) break;
-
-      // Phase 2: Immediately download any slideshows found in this batch
-      if (identResult.slideshows.length > 0) {
-        const currentPhase = get().phase;
-        if (currentPhase !== 'downloading') {
-          set({ phase: 'downloading' });
-        }
-
-        // Update total images count for progress bar
-        const newImagesCount = identResult.slideshows.reduce((s, ss) => s + ss.images.length, 0);
-        set((state) => ({
-          downloadProgress: { 
-            ...state.downloadProgress, 
-            total: state.downloadProgress.total + newImagesCount 
-          }
-        }));
-
-        await downloadSlideshowImages(
-          identResult.slideshows,
-          (update) => {
-            set((state) => ({
-              downloadProgress: { 
-                current: state.downloaded.length + (update.result?.downloaded ? 1 : 0), 
-                total: state.downloadProgress.total 
-              },
-              downloaded: update.result?.downloaded
-                ? [...state.downloaded, update.result.downloaded]
-                : state.downloaded,
-              failed: update.result?.failed
-                ? [...state.failed, update.result.failed]
-                : state.failed,
-            }));
-          },
-          controller.signal
-        );
-
-        // Switch back to 'identifying' if we have more links to check
-        if (i + BATCH_SIZE < links.length && !controller.signal.aborted) {
-          set({ phase: 'identifying' });
-        }
-      }
-    }
-
-    // Finalize ZIP if using fallback
-    await fileSystemService.finalize();
-    set({ phase: 'complete', abortController: null });
+    await processQueue(controller);
   },
 
   pause: () => {
-    const { abortController } = get();
-    if (abortController) {
+    const { phase, abortController } = get();
+    if (phase === 'extracting' && abortController) {
       abortController.abort();
-      set({ phase: 'paused', abortController: null });
+      set({ phase: 'paused' });
     }
   },
 
   resume: async () => {
-    // Re-start downloading remaining slideshows
-    const { slideshows, downloaded } = get();
-    const downloadedPostIds = new Set(downloaded.map((d) => d.postId));
-
-    // Filter out already-downloaded slideshows
-    const remaining = slideshows.filter((s) => !downloadedPostIds.has(s.link.id));
-
-    if (remaining.length === 0) {
-      set({ phase: 'complete' });
-      return;
-    }
+    const { phase } = get();
+    if (phase !== 'paused') return;
 
     const controller = new AbortController();
-    set({ phase: 'downloading', abortController: controller });
+    set({ phase: 'extracting', abortController: controller });
 
-    await downloadSlideshowImages(
-      remaining,
+    await processQueue(controller);
+  },
+
+  retryFailed: async () => {
+    console.warn("Retry failed not fully implemented in unified pipeline yet.");
+  },
+
+  reset: () => {
+    get().abortController?.abort();
+    set({
+      phase: 'idle',
+      storageMethod: null,
+      cursorIndex: 0,
+      totalLinks: 0,
+      savedPhotos: 0,
+      slideshows: [],
+      skippedVideos: [],
+      downloaded: [],
+      failed: [],
+      outputDir: null,
+    });
+  }
+}));
+
+async function processQueue(controller: AbortController) {
+  const state = useExtractionStore.getState();
+  const links = useIngestionStore.getState().parsedLinks;
+  let currentIndex = state.cursorIndex;
+
+  const BATCH_SIZE = 10;
+
+  for (let i = currentIndex; i < links.length; i += BATCH_SIZE) {
+    if (controller.signal.aborted) break;
+
+    const batch = links.slice(i, i + BATCH_SIZE);
+    
+    // Concurrently Identify and Download
+    const identResult = await identifySlideshows(
+      batch,
       (update) => {
-        set((state) => ({
-          downloadProgress: { 
-            current: state.downloaded.length + (update.result?.downloaded ? 1 : 0), 
-            total: state.downloadProgress.total 
-          },
-          downloaded: update.result?.downloaded
-            ? [...state.downloaded, update.result.downloaded]
-            : state.downloaded,
-          failed: update.result?.failed
-            ? [...state.failed, update.result.failed]
-            : state.failed,
+        useExtractionStore.setState((s) => ({
+          slideshows: update.result?.slideshow ? [...s.slideshows, update.result.slideshow] : s.slideshows,
+          skippedVideos: update.result?.type === 'video' ? [...s.skippedVideos, update.item || ''] : s.skippedVideos,
+          failed: update.result?.failed ? [...s.failed, update.result.failed] : s.failed,
         }));
       },
       controller.signal
     );
 
-    // Finalize ZIP if using fallback
+    if (controller.signal.aborted) break;
+
+    if (identResult.slideshows.length > 0) {
+      await downloadSlideshowImages(
+        identResult.slideshows,
+        (update) => {
+          useExtractionStore.setState((s) => ({
+            savedPhotos: s.savedPhotos + (update.result?.downloaded ? 1 : 0),
+            downloaded: update.result?.downloaded ? [...s.downloaded, update.result.downloaded] : s.downloaded,
+            failed: update.result?.failed ? [...s.failed, update.result.failed] : s.failed,
+          }));
+        },
+        controller.signal
+      );
+    }
+
+    if (controller.signal.aborted) break;
+
+    // Update cursor index after completing a batch
+    currentIndex = Math.min(i + BATCH_SIZE, links.length);
+    useExtractionStore.setState({ cursorIndex: currentIndex });
+  }
+
+  // If completed naturally without abortion
+  if (!controller.signal.aborted) {
     await fileSystemService.finalize();
-    set({ phase: 'complete', abortController: null });
-  },
-
-  retryFailed: async () => {
-    // TODO: retry logic
-    console.log('Retry not yet implemented');
-  },
-
-  reset: () => {
-    const { abortController } = get();
-    if (abortController) abortController.abort();
-
-    set({
-      phase: 'idle',
-      slideshows: [],
-      skippedVideos: [],
-      identifyProgress: { current: 0, total: 0 },
-      downloaded: [],
-      failed: [],
-      downloadProgress: { current: 0, total: 0 },
-      abortController: null,
-      outputDir: null,
-    });
-  },
-}));
+    useExtractionStore.setState({ phase: 'complete' });
+  }
+}

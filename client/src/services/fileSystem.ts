@@ -20,32 +20,35 @@ export class FileSystemService {
     this.useNative = FileSystemService.isNativeSupported();
   }
 
+  /** Force JSZip fallback */
+  forceZipFallback() {
+    this.useNative = false;
+    this.zip = new JSZip();
+    this.zipSize = 0;
+    this.zipChunkIndex = 0;
+  }
+
   /** Check if File System Access API is available */
   static isNativeSupported(): boolean {
     return typeof window !== 'undefined' && 'showDirectoryPicker' in window;
   }
 
-  /** Prompt user to select output directory (native) or init JSZip */
+  /** Prompt user to select output directory (native). Throws error if cancelled. */
   async selectDirectory(): Promise<string> {
-    if (this.useNative) {
-      try {
-        this.dirHandle = await window.showDirectoryPicker({
-          mode: 'readwrite',
-          startIn: 'downloads',
-        });
-        return this.dirHandle.name;
-      } catch (err) {
-        // User cancelled or API unavailable — fall back to JSZip
-        console.warn('[fs] Native picker failed, falling back to JSZip:', err);
-        this.useNative = false;
-      }
-    }
+    if (!this.useNative) return 'Downloads (ZIP)';
 
-    // JSZip fallback
-    this.zip = new JSZip();
-    this.zipSize = 0;
-    this.zipChunkIndex = 0;
-    return 'Downloads (ZIP)';
+    try {
+      this.dirHandle = await window.showDirectoryPicker({
+        mode: 'readwrite',
+        startIn: 'downloads',
+      });
+      return this.dirHandle.name;
+    } catch (err: any) {
+      if (err.name === 'AbortError') {
+        throw new Error('USER_CANCELLED');
+      }
+      throw err;
+    }
   }
 
   /** Write an image blob to disk */
