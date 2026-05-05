@@ -76,6 +76,16 @@ export function DarkroomShell({ children }: { children: ReactNode }) {
         </div>
       </nav>
 
+      {/* Mobile Top Banner - Elegant Editorial */}
+      <header className="md:hidden flex flex-col items-center justify-center pt-12 pb-6 px-6 relative z-40 bg-dk-bg">
+        <h1 className="font-display italic text-5xl text-dk-silver leading-none mb-2">
+          Darkroom
+        </h1>
+        <p className="font-mono text-[8px] text-dk-silver-dim uppercase tracking-[0.2em]">
+          Extraction Core v2.0
+        </p>
+      </header>
+
       {/* Right Content Pane */}
       <main className="flex-1 relative bg-dk-bg w-full pb-24 md:pb-0">
         <AnimatePresence mode="wait">

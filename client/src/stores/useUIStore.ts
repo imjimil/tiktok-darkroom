@@ -18,7 +18,7 @@ interface UIState {
 }
 
 export const useUIStore = create<UIState>((set) => ({
-  viewMode: 'ingest',
+  viewMode: 'landing',
   selectedImageIndex: null,
   isSidebarOpen: true,
 

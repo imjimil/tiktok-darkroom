@@ -48,7 +48,7 @@ export interface FailedItem {
 }
 
 /** Application view modes */
-export type ViewMode = 'ingest' | 'contact-sheet' | 'polaroid' | 'queue' | 'failed';
+export type ViewMode = 'landing' | 'ingest' | 'contact-sheet' | 'polaroid' | 'queue' | 'failed';
 
 /** Extract API response */
 export interface ApiResponse<T> {

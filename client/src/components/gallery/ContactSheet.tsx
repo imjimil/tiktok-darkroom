@@ -52,9 +52,9 @@ export function ContactSheet() {
       </div>
 
       {/* Elegant Masonry Grid */}
-      <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-6 md:gap-8 pb-32">
+      <div className="columns-2 sm:columns-2 lg:columns-3 xl:columns-4 gap-3 sm:gap-6 md:gap-8 pb-32">
         {displayedImages.map((image, index) => (
-          <div key={`${image.postId}-${image.index}`} className="break-inside-avoid mb-6 md:mb-8">
+          <div key={`${image.postId}-${image.index}`} className="break-inside-avoid mb-3 sm:mb-6 md:mb-8">
             <ContactSheetCell
               image={image}
               index={index}
