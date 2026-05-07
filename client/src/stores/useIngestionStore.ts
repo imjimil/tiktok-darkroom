@@ -4,27 +4,36 @@
 // Manages the parsed TikTok data export state.
 
 import { create } from 'zustand';
-import type { ParsedLink } from '../types';
+import type { ParsedLink, PersistedSession } from '../types';
 import { parseExportFile, getParseStats } from '../services/parser';
+import { saveSession, clearSession } from '../services/sessionStore';
+
+interface IngestionStats {
+  total: number;
+  favorites: number;
+}
 
 interface IngestionState {
   // State
   status: 'idle' | 'parsing' | 'parsed' | 'error';
   parsedLinks: ParsedLink[];
   parseError: string | null;
-  stats: { total: number; favorites: number; history: number; likes: number };
+  stats: IngestionStats;
   fileName: string | null;
 
   // Actions
   ingestFile: (file: File) => Promise<void>;
   clearData: () => void;
+  hydrate: (snapshot: { parsedLinks: ParsedLink[]; fileName: string | null }) => void;
 }
+
+const EMPTY_STATS: IngestionStats = { total: 0, favorites: 0 };
 
 export const useIngestionStore = create<IngestionState>((set) => ({
   status: 'idle',
   parsedLinks: [],
   parseError: null,
-  stats: { total: 0, favorites: 0, history: 0, likes: 0 },
+  stats: EMPTY_STATS,
   fileName: null,
 
   ingestFile: async (file: File) => {
@@ -38,15 +47,35 @@ export const useIngestionStore = create<IngestionState>((set) => ({
       if (links.length === 0) {
         set({
           status: 'error',
-          parseError: 'No bookmarked video links found in this file. Make sure you exported your TikTok data in JSON format.',
+          parseError: 'No bookmarked videos found in this file. Make sure you exported your TikTok data in JSON format and that you have bookmarked content.',
           parsedLinks: [],
-          stats: { total: 0, favorites: 0, history: 0, likes: 0 },
+          stats: EMPTY_STATS,
         });
         return;
       }
 
       const stats = getParseStats(links);
       set({ status: 'parsed', parsedLinks: links, stats });
+
+      // Persist a fresh session so the parsed file alone survives reload.
+      const snapshot: PersistedSession = {
+        schemaVersion: 1,
+        fileName: file.name,
+        sessionStartedAt: Date.now(),
+        lastActivityAt: Date.now(),
+        parsedLinks: links,
+        phase: 'idle',
+        storageMethod: null,
+        outputDir: null,
+        cursorIndex: 0,
+        totalLinks: 0,
+        savedPhotos: 0,
+        slideshows: [],
+        skippedVideos: [],
+        failed: [],
+        manifest: [],
+      };
+      await saveSession(snapshot);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to parse file';
       set({
@@ -62,8 +91,19 @@ export const useIngestionStore = create<IngestionState>((set) => ({
       status: 'idle',
       parsedLinks: [],
       parseError: null,
-      stats: { total: 0, favorites: 0, history: 0, likes: 0 },
+      stats: EMPTY_STATS,
       fileName: null,
+    });
+    void clearSession();
+  },
+
+  hydrate: ({ parsedLinks, fileName }) => {
+    set({
+      status: parsedLinks.length > 0 ? 'parsed' : 'idle',
+      parsedLinks,
+      fileName,
+      stats: { total: parsedLinks.length, favorites: parsedLinks.length },
+      parseError: null,
     });
   },
 }));

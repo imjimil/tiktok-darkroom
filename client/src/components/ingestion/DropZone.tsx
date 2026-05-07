@@ -10,12 +10,17 @@ export function DropZone() {
   const { ingestFile, status, parseError, stats, fileName, clearData } = useIngestionStore();
   const { setViewMode } = useUIStore();
   const startExtraction = useExtractionStore((s) => s.startExtraction);
+  const resetExtraction = useExtractionStore((s) => s.reset);
   const phase = useExtractionStore((s) => s.phase);
   const cursorIndex = useExtractionStore((s) => s.cursorIndex);
   const totalLinks = useExtractionStore((s) => s.totalLinks);
   const savedPhotos = useExtractionStore((s) => s.savedPhotos);
 
-  const isProcessing = phase === 'extracting' || phase === 'paused' || phase === 'selecting-storage';
+  const isProcessing =
+    phase === 'extracting' ||
+    phase === 'paused' ||
+    phase === 'selecting-storage' ||
+    phase === 'preflight';
   const isComplete = phase === 'complete';
 
   const onDrop = useCallback(
@@ -129,7 +134,7 @@ export function DropZone() {
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-8 md:gap-16 w-full mb-12">
                   <div className="flex flex-col items-center">
                     <p className="font-display text-4xl text-dk-silver">{cursorIndex}<span className="text-dk-silver-dim/40">/{totalLinks || stats.total}</span></p>
-                    <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.15em] mt-2">Links Processed</p>
+                    <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.15em] mt-2">Bookmarks Processed</p>
                   </div>
                   <div className="flex flex-col items-center">
                     <p className="font-display text-4xl text-dk-accent">{savedPhotos}</p>
@@ -137,31 +142,20 @@ export function DropZone() {
                   </div>
                   <div className="flex flex-col items-center col-span-2 md:col-span-1">
                     <p className="font-display text-4xl text-dk-silver">{stats.total}</p>
-                    <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.15em] mt-2">Total Links</p>
+                    <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.15em] mt-2">Total Bookmarks</p>
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-8 md:gap-16 w-full mb-16">
-                  <div className="flex flex-col items-center">
-                    <p className="font-display text-4xl text-dk-silver">{stats.total}</p>
-                    <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.15em] mt-2">Total Links</p>
-                  </div>
-                  <div className="flex flex-col items-center">
-                    <p className="font-display text-4xl text-dk-accent">{stats.favorites}</p>
-                    <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.15em] mt-2">Bookmarks</p>
-                  </div>
-                  {stats.history > 0 && (
-                    <div className="flex flex-col items-center">
-                      <p className="font-display text-4xl text-dk-silver">{stats.history}</p>
-                      <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.15em] mt-2">History</p>
-                    </div>
-                  )}
-                  {stats.likes > 0 && (
-                    <div className="flex flex-col items-center">
-                      <p className="font-display text-4xl text-dk-silver">{stats.likes}</p>
-                      <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.15em] mt-2">Likes</p>
-                    </div>
-                  )}
+                <div className="flex flex-col items-center w-full mb-16">
+                  <p className="font-display italic text-7xl md:text-8xl text-dk-accent leading-none">
+                    {stats.favorites.toLocaleString()}
+                  </p>
+                  <p className="font-mono text-[10px] text-dk-silver-dim uppercase tracking-[0.2em] mt-4">
+                    Bookmarked {stats.favorites === 1 ? 'video' : 'videos'} found
+                  </p>
+                  <p className="font-body text-xs text-dk-silver-dim/80 mt-3 max-w-sm text-center">
+                    We only process content you saved. Likes and watch history are ignored.
+                  </p>
                 </div>
               )}
 
@@ -196,8 +190,9 @@ export function DropZone() {
                       <ArrowRight weight="bold" className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                     </button>
                     <button
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation();
+                        await resetExtraction();
                         clearData();
                       }}
                       className="h-14 px-10 bg-transparent text-dk-silver-dim rounded-full font-body text-sm hover:text-dk-silver hover:bg-black/5 transition-all duration-500"

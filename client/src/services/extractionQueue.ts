@@ -4,7 +4,7 @@
 // Manages concurrent extraction and download of
 // TikTok slideshow images via the backend API.
 
-import type { ParsedLink, ExtractionResult, SlideshowItem, DownloadedImage, FailedItem, ApiResponse } from '../types';
+import type { ParsedLink, ExtractionResult, SlideshowItem, PersistedDownload, FailedItem, ApiResponse } from '../types';
 import { FileSystemService, fileSystemService } from './fileSystem';
 
 const API_BASE = '/api';
@@ -20,7 +20,7 @@ export interface QueueUpdate {
   result?: {
     type: 'slideshow' | 'video' | 'error';
     slideshow?: SlideshowItem;
-    downloaded?: DownloadedImage;
+    downloaded?: PersistedDownload;
     failed?: FailedItem;
   };
 }
@@ -139,11 +139,10 @@ export async function downloadSlideshowImages(
   slideshows: SlideshowItem[],
   onProgress: ProgressCallback,
   signal?: AbortSignal,
-): Promise<{ downloaded: DownloadedImage[]; failed: FailedItem[] }> {
-  const downloaded: DownloadedImage[] = [];
+): Promise<{ downloaded: PersistedDownload[]; failed: FailedItem[] }> {
+  const downloaded: PersistedDownload[] = [];
   const failed: FailedItem[] = [];
 
-  // Count total images
   const totalImages = slideshows.reduce((sum, s) => sum + s.images.length, 0);
   let current = 0;
 
@@ -157,11 +156,10 @@ export async function downloadSlideshowImages(
       const filename = FileSystemService.generateFilename(
         slideshow.link.date,
         slideshow.link.id,
-        imgIndex
+        imgIndex,
       );
 
       try {
-        // Fetch image through our proxy
         const proxyUrl = `${API_BASE}/proxy-image?url=${encodeURIComponent(imageUrl)}`;
         const response = await fetch(proxyUrl, { signal });
 
@@ -170,18 +168,14 @@ export async function downloadSlideshowImages(
         }
 
         const blob = await response.blob();
-
-        // Write to disk
         await fileSystemService.writeImage(filename, blob);
 
-        // Create object URL for display
-        const blobUrl = URL.createObjectURL(blob);
-
-        const item: DownloadedImage = {
+        // Manifest only — no blob URL pinned in memory. The gallery lazy-
+        // creates and revokes blob URLs as cells enter/leave the viewport.
+        const item: PersistedDownload = {
           postId: slideshow.link.id,
           index: imgIndex,
           filename,
-          blobUrl,
           date: slideshow.link.date,
         };
 
@@ -216,6 +210,5 @@ export async function downloadSlideshowImages(
     }
   }
 
-  // Finalize ZIP if using fallback is now handled by the caller
   return { downloaded, failed };
 }

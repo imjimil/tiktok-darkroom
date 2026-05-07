@@ -1,36 +1,44 @@
 import { create } from 'zustand';
-import type { SlideshowItem, DownloadedImage, FailedItem } from '../types';
+import type { SlideshowItem, FailedItem, DownloadedImage, PersistedSession, ExtractionPhase } from '../types';
 import { identifySlideshows, downloadSlideshowImages } from '../services/extractionQueue';
 import { fileSystemService } from '../services/fileSystem';
 import { useIngestionStore } from './useIngestionStore';
+import { saveSession, clearSession, saveDirHandle } from '../services/sessionStore';
+import { clearImageCache } from '../services/imageCache';
 
 interface ExtractionState {
-  // Unified phases
-  phase: 'idle' | 'selecting-storage' | 'extracting' | 'paused' | 'complete' | 'error';
+  phase: ExtractionPhase;
   storageMethod: 'native' | 'zip' | null;
 
-  // Unified progress
   cursorIndex: number;
   totalLinks: number;
   savedPhotos: number;
 
-  // Data
   slideshows: SlideshowItem[];
   skippedVideos: string[];
+  /**
+   * Manifest of saved images. Stored objects are PersistedDownload-shaped
+   * (no `blobUrl`); the gallery resolves blob URLs lazily through imageCache.
+   */
   downloaded: DownloadedImage[];
   failed: FailedItem[];
 
-  // Control
   abortController: AbortController | null;
   outputDir: string | null;
+  sessionStartedAt: number | null;
 
-  // Actions
   startExtraction: (method?: 'native' | 'zip') => Promise<void>;
+  enterPreflight: () => void;
+  beginStorageSelection: () => void;
   pause: () => void;
   resume: () => Promise<void>;
   retryFailed: () => Promise<void>;
-  reset: () => void;
+  reset: () => Promise<void>;
+  shelve: () => void;
+  hydrate: (snapshot: PersistedSession) => void;
 }
+
+const PREFLIGHT_THRESHOLD = 500;
 
 export const useExtractionStore = create<ExtractionState>((set, get) => ({
   phase: 'idle',
@@ -46,24 +54,34 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
 
   abortController: null,
   outputDir: null,
+  sessionStartedAt: null,
 
   startExtraction: async (method?: 'native' | 'zip') => {
     const links = useIngestionStore.getState().parsedLinks;
     if (links.length === 0) return;
 
-    // Step 1: Storage Selection
+    // Step 1: pre-flight gate for large archives
     if (!method) {
-      set({ phase: 'selecting-storage', totalLinks: links.length });
+      const phase: ExtractionPhase = links.length > PREFLIGHT_THRESHOLD ? 'preflight' : 'selecting-storage';
+      set({
+        phase,
+        totalLinks: links.length,
+        sessionStartedAt: get().sessionStartedAt ?? Date.now(),
+      });
+      void persistSnapshot();
       return;
     }
 
     set({ storageMethod: method });
 
-    // Step 2: Initialize File System
+    // Step 2: initialize file system
     if (method === 'native') {
       try {
-        const dirName = await fileSystemService.selectDirectory();
-        set({ outputDir: dirName });
+        const result = await fileSystemService.selectDirectory();
+        set({ outputDir: result.name });
+        if (result.handle) {
+          await saveDirHandle(result.handle);
+        }
       } catch (err: any) {
         if (err.message === 'USER_CANCELLED') {
           set({ phase: 'selecting-storage', storageMethod: null });
@@ -77,27 +95,45 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
       set({ outputDir: 'Downloads (ZIP)' });
     }
 
-    // Step 3: Setup Loop State
+    // Step 3: setup loop state (fresh extraction always starts at 0)
     const controller = new AbortController();
     set({
       phase: 'extracting',
       abortController: controller,
-      cursorIndex: 0, // Fresh start
+      cursorIndex: 0,
       savedPhotos: 0,
       slideshows: [],
       skippedVideos: [],
       failed: [],
       downloaded: [],
     });
+    void persistSnapshot();
 
     await processQueue(controller);
+  },
+
+  enterPreflight: () => {
+    const links = useIngestionStore.getState().parsedLinks;
+    if (links.length === 0) return;
+    set({
+      phase: 'preflight',
+      totalLinks: links.length,
+      sessionStartedAt: get().sessionStartedAt ?? Date.now(),
+    });
+    void persistSnapshot();
+  },
+
+  beginStorageSelection: () => {
+    set({ phase: 'selecting-storage' });
+    void persistSnapshot();
   },
 
   pause: () => {
     const { phase, abortController } = get();
     if (phase === 'extracting' && abortController) {
       abortController.abort();
-      set({ phase: 'paused' });
+      set({ phase: 'paused', abortController: null });
+      void persistSnapshot();
     }
   },
 
@@ -107,15 +143,16 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
 
     const controller = new AbortController();
     set({ phase: 'extracting', abortController: controller });
+    void persistSnapshot();
 
     await processQueue(controller);
   },
 
   retryFailed: async () => {
-    console.warn("Retry failed not fully implemented in unified pipeline yet.");
+    console.warn('Retry failed not fully implemented in unified pipeline yet.');
   },
 
-  reset: () => {
+  reset: async () => {
     get().abortController?.abort();
     set({
       phase: 'idle',
@@ -128,9 +165,75 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
       downloaded: [],
       failed: [],
       outputDir: null,
+      sessionStartedAt: null,
+      abortController: null,
     });
-  }
+    fileSystemService.detach();
+    clearImageCache();
+    await clearSession();
+  },
+
+  /**
+   * Pause if running, then return user to the landing page.
+   * Persisted state remains in IndexedDB so they can resume next visit.
+   */
+  shelve: () => {
+    const { phase, abortController } = get();
+    if (phase === 'extracting' && abortController) {
+      abortController.abort();
+      set({ phase: 'paused', abortController: null });
+    }
+    void persistSnapshot();
+  },
+
+  hydrate: (snapshot) => {
+    set({
+      // Resumed sessions always start in 'paused' so the user can review
+      // before re-engaging with network requests / file writes.
+      phase: snapshot.phase === 'extracting' ? 'paused' : snapshot.phase,
+      storageMethod: snapshot.storageMethod,
+      cursorIndex: snapshot.cursorIndex,
+      totalLinks: snapshot.totalLinks,
+      savedPhotos: snapshot.savedPhotos,
+      slideshows: snapshot.slideshows,
+      skippedVideos: snapshot.skippedVideos,
+      failed: snapshot.failed,
+      downloaded: snapshot.manifest,
+      outputDir: snapshot.outputDir,
+      sessionStartedAt: snapshot.sessionStartedAt,
+      abortController: null,
+    });
+  },
 }));
+
+/** Snapshot the current session state into IndexedDB. */
+async function persistSnapshot(): Promise<void> {
+  const ext = useExtractionStore.getState();
+  const ing = useIngestionStore.getState();
+
+  // Don't persist a session that hasn't actually started.
+  if (ext.phase === 'idle' && ing.parsedLinks.length === 0) return;
+
+  const snapshot: PersistedSession = {
+    schemaVersion: 1,
+    fileName: ing.fileName,
+    sessionStartedAt: ext.sessionStartedAt ?? Date.now(),
+    lastActivityAt: Date.now(),
+    parsedLinks: ing.parsedLinks,
+    phase: ext.phase,
+    storageMethod: ext.storageMethod,
+    outputDir: ext.outputDir,
+    cursorIndex: ext.cursorIndex,
+    totalLinks: ext.totalLinks,
+    savedPhotos: ext.savedPhotos,
+    slideshows: ext.slideshows,
+    skippedVideos: ext.skippedVideos,
+    failed: ext.failed,
+    manifest: ext.downloaded,
+  };
+
+  await saveSession(snapshot);
+}
 
 async function processQueue(controller: AbortController) {
   const state = useExtractionStore.getState();
@@ -144,8 +247,7 @@ async function processQueue(controller: AbortController) {
 
     const batch = links.slice(i, i + BATCH_SIZE);
     const batchOffset = i;
-    
-    // Concurrently Identify and Download
+
     const identResult = await identifySlideshows(
       batch,
       (update) => {
@@ -159,7 +261,7 @@ async function processQueue(controller: AbortController) {
           failed: update.result?.failed ? [...s.failed, update.result.failed] : s.failed,
         }));
       },
-      controller.signal
+      controller.signal,
     );
 
     if (controller.signal.aborted) break;
@@ -174,20 +276,23 @@ async function processQueue(controller: AbortController) {
             failed: update.result?.failed ? [...s.failed, update.result.failed] : s.failed,
           }));
         },
-        controller.signal
+        controller.signal,
       );
     }
 
     if (controller.signal.aborted) break;
 
-    // Update cursor index after completing a batch
     currentIndex = Math.min(i + BATCH_SIZE, links.length);
     useExtractionStore.setState({ cursorIndex: currentIndex });
+
+    // Persist after every batch boundary — survives tab close.
+    await persistSnapshot();
   }
 
   // If completed naturally without abortion
   if (!controller.signal.aborted) {
     await fileSystemService.finalize();
     useExtractionStore.setState({ phase: 'complete' });
+    await persistSnapshot();
   }
 }

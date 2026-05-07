@@ -31,40 +31,18 @@ export function parseExportFile(data: unknown): ParsedLink[] {
 
   // ── Format 1: Single user_data_tiktok.json ──
   // { Activity: { "Favorite Videos": { FavoriteVideoList: [...] } } }
+  // We intentionally only read the Favorites/bookmarks section. Likes and
+  // browsing history are not "saved" content and would massively inflate
+  // the queue with noise the user never chose to keep.
   const activity = record['Activity'] as Record<string, unknown> | undefined;
 
   if (activity) {
-    // Favorites (bookmarked videos)
     const favSection = activity['Favorite Videos'] as Record<string, unknown> | undefined;
     if (favSection) {
       const favList = (favSection['FavoriteVideoList'] || favSection['VideoList']) as RawFavoriteEntry[] | undefined;
       if (Array.isArray(favList)) {
         for (const entry of favList) {
-          const link = extractLink(entry, 'favorites');
-          if (link) links.push(link);
-        }
-      }
-    }
-
-    // Also check "Like List" / "Liked Videos" for completeness
-    const likeSection = activity['Like List'] as Record<string, unknown> | undefined;
-    if (likeSection) {
-      const likeList = (likeSection['ItemFavoriteList'] || likeSection['VideoList']) as RawFavoriteEntry[] | undefined;
-      if (Array.isArray(likeList)) {
-        for (const entry of likeList) {
-          const link = extractLink(entry, 'likes');
-          if (link) links.push(link);
-        }
-      }
-    }
-
-    // Browsing history
-    const historySection = activity['Video Browsing History'] as Record<string, unknown> | undefined;
-    if (historySection) {
-      const historyList = (historySection['VideoList'] || historySection['VideoList']) as RawFavoriteEntry[] | undefined;
-      if (Array.isArray(historyList)) {
-        for (const entry of historyList) {
-          const link = extractLink(entry, 'history');
+          const link = extractLink(entry);
           if (link) links.push(link);
         }
       }
@@ -77,7 +55,7 @@ export function parseExportFile(data: unknown): ParsedLink[] {
     const directList = record['FavoriteVideoList'] as RawFavoriteEntry[] | undefined;
     if (Array.isArray(directList)) {
       for (const entry of directList) {
-        const link = extractLink(entry, 'favorites');
+        const link = extractLink(entry);
         if (link) links.push(link);
       }
     }
@@ -86,7 +64,7 @@ export function parseExportFile(data: unknown): ParsedLink[] {
   // ── Format 3: Direct array ──
   if (links.length === 0 && Array.isArray(data)) {
     for (const entry of data as RawFavoriteEntry[]) {
-      const link = extractLink(entry, 'favorites');
+      const link = extractLink(entry);
       if (link) links.push(link);
     }
   }
@@ -100,7 +78,7 @@ export function parseExportFile(data: unknown): ParsedLink[] {
   });
 }
 
-function extractLink(entry: RawFavoriteEntry, source: ParsedLink['source']): ParsedLink | null {
+function extractLink(entry: RawFavoriteEntry): ParsedLink | null {
   const url = entry.Link || entry.link || entry.VideoLink || '';
   const date = entry.Date || entry.date || '';
 
@@ -113,7 +91,7 @@ function extractLink(entry: RawFavoriteEntry, source: ParsedLink['source']): Par
     id: match[1],
     url,
     date,
-    source,
+    source: 'favorites',
   };
 }
 
@@ -123,8 +101,6 @@ function extractLink(entry: RawFavoriteEntry, source: ParsedLink['source']): Par
 export function getParseStats(links: ParsedLink[]) {
   return {
     total: links.length,
-    favorites: links.filter((l) => l.source === 'favorites').length,
-    history: links.filter((l) => l.source === 'history').length,
-    likes: links.filter((l) => l.source === 'likes').length,
+    favorites: links.length,
   };
 }

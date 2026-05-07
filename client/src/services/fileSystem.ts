@@ -9,6 +9,11 @@ import { saveAs } from 'file-saver';
 
 const MAX_ZIP_SIZE = 500 * 1024 * 1024; // 500MB per zip chunk
 
+export interface SelectDirectoryResult {
+  name: string;
+  handle: FileSystemDirectoryHandle | null;
+}
+
 export class FileSystemService {
   private dirHandle: FileSystemDirectoryHandle | null = null;
   private zip: JSZip | null = null;
@@ -28,27 +33,51 @@ export class FileSystemService {
     this.zipChunkIndex = 0;
   }
 
+  /** Resume into an existing zip chunk index (so resumed sessions write `_part2`, `_part3`, etc.). */
+  setZipChunkIndex(index: number) {
+    this.zipChunkIndex = index;
+  }
+
   /** Check if File System Access API is available */
   static isNativeSupported(): boolean {
     return typeof window !== 'undefined' && 'showDirectoryPicker' in window;
   }
 
   /** Prompt user to select output directory (native). Throws error if cancelled. */
-  async selectDirectory(): Promise<string> {
-    if (!this.useNative) return 'Downloads (ZIP)';
+  async selectDirectory(): Promise<SelectDirectoryResult> {
+    if (!this.useNative) return { name: 'Downloads (ZIP)', handle: null };
 
     try {
       this.dirHandle = await window.showDirectoryPicker({
         mode: 'readwrite',
         startIn: 'downloads',
       });
-      return this.dirHandle.name;
+      return { name: this.dirHandle.name, handle: this.dirHandle };
     } catch (err: any) {
       if (err.name === 'AbortError') {
         throw new Error('USER_CANCELLED');
       }
       throw err;
     }
+  }
+
+  /**
+   * Adopt an externally-supplied directory handle (typically restored from
+   * IndexedDB on resume). Caller is responsible for re-verifying permission
+   * before passing it in.
+   */
+  setDirHandle(handle: FileSystemDirectoryHandle) {
+    this.useNative = true;
+    this.dirHandle = handle;
+  }
+
+  /** Drop all in-memory state. Used when the user resets the session. */
+  detach() {
+    this.dirHandle = null;
+    this.zip = null;
+    this.zipSize = 0;
+    this.zipChunkIndex = 0;
+    this.useNative = FileSystemService.isNativeSupported();
   }
 
   /** Write an image blob to disk */
@@ -60,15 +89,29 @@ export class FileSystemService {
     }
   }
 
+  /**
+   * Read a previously-saved image back from disk (native path only).
+   * Returns null if the handle is gone or the file isn't present (e.g.
+   * ZIP method, where files have already been bundled and downloaded).
+   */
+  async readImage(filename: string): Promise<Blob | null> {
+    if (!this.useNative || !this.dirHandle) return null;
+    try {
+      const fileHandle = await this.dirHandle.getFileHandle(filename);
+      return await fileHandle.getFile();
+    } catch {
+      return null;
+    }
+  }
+
   /** Generate the output filename from metadata */
   static generateFilename(date: string, postId: string, index: number): string {
-    // Input date: "2023-08-09 16:46:04"
     let dateStr = 'unknown';
     if (date) {
       try {
         const d = new Date(date.replace(' ', 'T'));
         if (!isNaN(d.getTime())) {
-          dateStr = d.toISOString().split('T')[0]; // YYYY-MM-DD
+          dateStr = d.toISOString().split('T')[0];
         }
       } catch {
         dateStr = date.split(' ')[0] || 'unknown';
@@ -94,6 +137,10 @@ export class FileSystemService {
     return this.useNative;
   }
 
+  get hasDirHandle(): boolean {
+    return this.dirHandle !== null;
+  }
+
   // ── Private ────────────────────────────────
 
   private async writeNative(filename: string, blob: Blob): Promise<void> {
@@ -114,7 +161,6 @@ export class FileSystemService {
     this.zip.file(filename, blob);
     this.zipSize += blob.size;
 
-    // Flush if we've exceeded the chunk limit
     if (this.zipSize >= MAX_ZIP_SIZE) {
       await this.flushZip();
       this.zip = new JSZip();
@@ -128,7 +174,7 @@ export class FileSystemService {
     this.zipChunkIndex++;
     const zipBlob = await this.zip.generateAsync({
       type: 'blob',
-      compression: 'STORE', // Images are already compressed
+      compression: 'STORE',
     });
 
     const suffix = this.zipChunkIndex > 1 ? `_part${this.zipChunkIndex}` : '';

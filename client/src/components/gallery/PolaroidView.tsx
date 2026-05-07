@@ -3,12 +3,15 @@ import { useExtractionStore } from '../../stores/useExtractionStore';
 import { useUIStore } from '../../stores/useUIStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CaretLeft, CaretRight, X } from '@phosphor-icons/react';
+import { getImageUrl } from '../../services/imageCache';
 
 export function PolaroidView() {
   const { downloaded } = useExtractionStore();
   const { selectedImageIndex, selectImage, setViewMode } = useUIStore();
   const [currentIndex, setCurrentIndex] = useState(selectedImageIndex ?? 0);
   const [direction, setDirection] = useState(0);
+  const [src, setSrc] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   const goTo = useCallback(
     (newIndex: number) => {
@@ -38,8 +41,33 @@ export function PolaroidView() {
     return () => window.removeEventListener('keydown', handleKey);
   }, [currentIndex, goTo, goBack]);
 
-  if (downloaded.length === 0) return null;
-  const currentImage = downloaded[currentIndex];
+  const currentImage = downloaded.length > 0 ? downloaded[currentIndex] : null;
+
+  useEffect(() => {
+    if (!currentImage) return;
+    if (currentImage.blobUrl) {
+      setSrc(currentImage.blobUrl);
+      setUnavailable(false);
+      return;
+    }
+    let cancelled = false;
+    setSrc(null);
+    setUnavailable(false);
+    (async () => {
+      const url = await getImageUrl(currentImage.filename);
+      if (cancelled) return;
+      if (url) {
+        setSrc(url);
+      } else {
+        setUnavailable(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentImage]);
+
+  if (downloaded.length === 0 || !currentImage) return null;
 
   const handleDragEnd = (_e: any, { offset, velocity }: any) => {
     const swipe = offset.x;
@@ -118,14 +146,27 @@ export function PolaroidView() {
             {/* The layoutId links back to the ContactSheetCell */}
             <motion.div 
               layoutId={`image-${currentImage.postId}-${currentImage.index}`}
-              className="relative shadow-diffused bg-white rounded-2xl md:rounded-[2rem] border border-black/5 overflow-hidden"
+              className="relative shadow-diffused bg-white rounded-2xl md:rounded-[2rem] border border-black/5 overflow-hidden flex items-center justify-center min-w-[280px] min-h-[280px]"
             >
-              <img
-                src={currentImage.blobUrl}
-                alt={`Frame ${currentImage.index}`}
-                draggable={false}
-                className="max-w-full max-h-[85vh] w-auto h-auto object-contain select-none block"
-              />
+              {src && (
+                <img
+                  src={src}
+                  alt={`Frame ${currentImage.index}`}
+                  draggable={false}
+                  className="max-w-full max-h-[85vh] w-auto h-auto object-contain select-none block"
+                />
+              )}
+              {!src && !unavailable && (
+                <div className="w-10 h-10 border-2 border-dk-accent border-t-transparent rounded-full animate-spin" />
+              )}
+              {unavailable && (
+                <div className="px-12 py-16 text-center">
+                  <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] mb-3">Archived to ZIP</p>
+                  <p className="font-body text-sm text-dk-silver-dim leading-relaxed max-w-xs">
+                    This frame lives inside the ZIP file you downloaded. Open the ZIP to view it full-size.
+                  </p>
+                </div>
+              )}
               {/* Soft Inner Shadow (Doppelrand core) */}
               <div className="absolute inset-0 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.02)] pointer-events-none rounded-2xl md:rounded-[2rem]" />
             </motion.div>
