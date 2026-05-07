@@ -10,18 +10,24 @@ interface NavItem {
   label: string;
   icon: any;
   enabled: boolean;
+  pulse?: boolean;
 }
 
 export function DarkroomShell({ children }: { children: ReactNode }) {
   const { viewMode, setViewMode } = useUIStore();
-  const { downloaded, failed } = useExtractionStore();
+  const downloaded = useExtractionStore((s) => s.downloaded);
+  const failed = useExtractionStore((s) => s.failed);
+  const slideshows = useExtractionStore((s) => s.slideshows);
+  const phase = useExtractionStore((s) => s.phase);
+
   const hasImages = downloaded.length > 0;
   const hasFailed = failed.length > 0;
-  const hasData = useExtractionStore.getState().slideshows.length > 0;
+  const hasPipeline = slideshows.length > 0 || phase !== 'idle';
+  const isProcessing = phase === 'extracting' || phase === 'paused' || phase === 'selecting-storage';
 
   const navItems: NavItem[] = [
     { id: 'ingest', label: 'Source', icon: DownloadSimple, enabled: true },
-    { id: 'queue', label: 'Pipeline', icon: ListDashes, enabled: hasData },
+    { id: 'queue', label: 'Pipeline', icon: ListDashes, enabled: hasPipeline, pulse: isProcessing },
     { id: 'contact-sheet', label: 'Archive', icon: ImagesSquare, enabled: hasImages },
     { id: 'failed', label: 'Errors', icon: Warning, enabled: hasFailed },
   ];
@@ -34,14 +40,18 @@ export function DarkroomShell({ children }: { children: ReactNode }) {
     <div className="flex flex-col md:flex-row min-h-[100dvh] w-full overflow-hidden bg-dk-bg">
       {/* Desktop Left Rail - Elegant Editorial */}
       <nav className="hidden md:flex flex-col justify-between w-1/4 min-w-[280px] max-w-[320px] border-r border-black/5 p-12 relative z-20 h-[100dvh] sticky top-0 bg-dk-bg shadow-[20px_0_40px_-15px_rgba(0,0,0,0.02)]">
-        <div>
-          <h1 className="font-display italic text-4xl text-dk-silver leading-none mb-3">
+        <button
+          onClick={() => setViewMode('landing')}
+          aria-label="Return to home"
+          className="text-left group focus:outline-none"
+        >
+          <h1 className="font-display italic text-4xl text-dk-silver leading-none mb-3 transition-opacity duration-500 group-hover:opacity-60 group-active:translate-y-[1px]">
             Darkroom
           </h1>
-          <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em]">
+          <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] transition-opacity duration-500 group-hover:opacity-60">
             Extraction Core v2.0
           </p>
-        </div>
+        </button>
 
         <ul className="flex flex-col gap-6 w-full mt-24 flex-1">
           {navItems.map((item) => {
@@ -58,7 +68,13 @@ export function DarkroomShell({ children }: { children: ReactNode }) {
                   `}
                 >
                   <Icon weight={isActive ? "fill" : "light"} className="w-5 h-5" />
-                  {item.label}
+                  <span className="flex-1">{item.label}</span>
+                  {item.pulse && item.enabled && (
+                    <span className="relative flex w-2 h-2" aria-label="Processing">
+                      <span className="absolute inline-flex w-full h-full rounded-full bg-dk-accent opacity-75 animate-ping" />
+                      <span className="relative inline-flex w-2 h-2 rounded-full bg-dk-accent" />
+                    </span>
+                  )}
                   {isActive && (
                     <motion.div 
                       layoutId="nav-indicator"
@@ -78,12 +94,18 @@ export function DarkroomShell({ children }: { children: ReactNode }) {
 
       {/* Mobile Top Banner - Elegant Editorial */}
       <header className="md:hidden flex flex-col items-center justify-center pt-12 pb-6 px-6 relative z-40 bg-dk-bg">
-        <h1 className="font-display italic text-5xl text-dk-silver leading-none mb-2">
-          Darkroom
-        </h1>
-        <p className="font-mono text-[8px] text-dk-silver-dim uppercase tracking-[0.2em]">
-          Extraction Core v2.0
-        </p>
+        <button
+          onClick={() => setViewMode('landing')}
+          aria-label="Return to home"
+          className="flex flex-col items-center group focus:outline-none"
+        >
+          <h1 className="font-display italic text-5xl text-dk-silver leading-none mb-2 transition-opacity duration-500 group-hover:opacity-60 group-active:translate-y-[1px]">
+            Darkroom
+          </h1>
+          <p className="font-mono text-[8px] text-dk-silver-dim uppercase tracking-[0.2em] transition-opacity duration-500 group-hover:opacity-60">
+            Extraction Core v2.0
+          </p>
+        </button>
       </header>
 
       {/* Right Content Pane */}
@@ -104,19 +126,37 @@ export function DarkroomShell({ children }: { children: ReactNode }) {
 
       {/* Mobile Bottom Pill Bar - Liquid Glass */}
       <nav className="md:hidden fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-sm h-16 liquid-glass rounded-[2rem] z-50 flex items-center justify-around px-2 shadow-diffused">
-        {navItems.filter(i => i.enabled).map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = viewMode === item.id;
+          const isDisabled = !item.enabled;
           return (
             <button
               key={item.id}
-              onClick={() => setViewMode(item.id)}
-              className="relative w-12 h-12 flex items-center justify-center rounded-full transition-all duration-500"
+              onClick={() => item.enabled && setViewMode(item.id)}
+              disabled={isDisabled}
+              aria-label={item.label}
+              aria-disabled={isDisabled}
+              className={`relative w-12 h-12 flex items-center justify-center rounded-full transition-all duration-500 ${
+                isDisabled ? 'cursor-not-allowed' : 'active:scale-95'
+              }`}
             >
               <Icon 
                 weight={isActive ? "fill" : "light"} 
-                className={`w-6 h-6 transition-colors duration-500 z-10 ${isActive ? 'text-dk-silver' : 'text-dk-silver-dim'}`} 
+                className={`w-6 h-6 transition-colors duration-500 z-10 ${
+                  isDisabled
+                    ? 'text-dk-silver-dim/30'
+                    : isActive
+                      ? 'text-dk-silver'
+                      : 'text-dk-silver-dim'
+                }`} 
               />
+              {item.pulse && item.enabled && (
+                <span className="absolute top-2 right-2 flex w-1.5 h-1.5 z-20" aria-hidden>
+                  <span className="absolute inline-flex w-full h-full rounded-full bg-dk-accent opacity-75 animate-ping" />
+                  <span className="relative inline-flex w-1.5 h-1.5 rounded-full bg-dk-accent" />
+                </span>
+              )}
               {isActive && (
                 <motion.div 
                   layoutId="mobile-nav-pill"

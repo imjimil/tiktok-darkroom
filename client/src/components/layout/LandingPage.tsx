@@ -32,7 +32,15 @@ export function LandingPage() {
 
       {/* Header */}
       <header className="w-full p-8 md:p-12 flex justify-between items-center relative z-10">
-        <h1 className="font-display italic text-2xl md:text-3xl text-dk-silver">Darkroom</h1>
+        <button
+          onClick={() => setViewMode('landing')}
+          aria-label="Return to home"
+          className="group focus:outline-none"
+        >
+          <h1 className="font-display italic text-2xl md:text-3xl text-dk-silver transition-opacity duration-500 group-hover:opacity-60 group-active:translate-y-[1px]">
+            Darkroom
+          </h1>
+        </button>
         <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-sm border border-black/5">
           <ShieldCheck weight="fill" className="text-dk-silver-dim w-4 h-4" />
           <span className="font-mono text-[9px] uppercase tracking-widest text-dk-silver-dim">Local First</span>

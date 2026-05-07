@@ -143,12 +143,17 @@ async function processQueue(controller: AbortController) {
     if (controller.signal.aborted) break;
 
     const batch = links.slice(i, i + BATCH_SIZE);
+    const batchOffset = i;
     
     // Concurrently Identify and Download
     const identResult = await identifySlideshows(
       batch,
       (update) => {
         useExtractionStore.setState((s) => ({
+          // update.current is 1-indexed within the current batch; add the
+          // batch's global offset so the counter advances per link rather
+          // than jumping every BATCH_SIZE links.
+          cursorIndex: Math.max(s.cursorIndex, batchOffset + update.current),
           slideshows: update.result?.slideshow ? [...s.slideshows, update.result.slideshow] : s.slideshows,
           skippedVideos: update.result?.type === 'video' ? [...s.skippedVideos, update.item || ''] : s.skippedVideos,
           failed: update.result?.failed ? [...s.failed, update.result.failed] : s.failed,

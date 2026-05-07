@@ -119,31 +119,12 @@ body {
   z-index: 1;
 }
 
-/* ── Developing Fluid Progress Bar ──────────── */
-@keyframes fluid-fill {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
-.progress-fluid {
-  background: linear-gradient(
-    90deg,
-    var(--dk-red) 0%,
-    #ff6b7a 25%,
-    var(--dk-red) 50%,
-    #c62f3c 75%,
-    var(--dk-red) 100%
-  );
-  background-size: 200% 100%;
-  animation: fluid-fill 3s linear infinite;
-}
-
-/* ── Extreme Easing ─────────────────────────── */
+/* ── Easing Utilities ───────────────────────── */
 .ease-out-expo {
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.transition-brutal {
+.transition-darkroom {
   transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -152,37 +133,8 @@ body {
   text-wrap: balance;
 }
 
-/* ── Polaroid Paper Texture (Removed, replacing with pure brutalist styling) ── */
-
-/* ── Drop Zone Styles ───────────────────────── */
-@keyframes border-dance {
-  0% { background-position: 0 0, 100% 100%, 0 100%, 100% 0; }
-  100% { background-position: 100% 0, 0 100%, 0 0, 100% 100%; }
-}
-
-.drop-zone-active {
-  background-image:
-    linear-gradient(90deg, var(--dk-red) 50%, transparent 50%),
-    linear-gradient(90deg, var(--dk-red) 50%, transparent 50%),
-    linear-gradient(0deg, var(--dk-red) 50%, transparent 50%),
-    linear-gradient(0deg, var(--dk-red) 50%, transparent 50%);
-  background-size: 20px 2px, 20px 2px, 2px 20px, 2px 20px;
-  background-position: 0 0, 100% 100%, 0 100%, 100% 0;
-  background-repeat: repeat-x, repeat-x, repeat-y, repeat-y;
-  animation: border-dance 0.5s linear infinite;
-}
-
-/* ── Utility Classes ────────────────────────── */
 .text-mono {
   font-family: var(--dk-font-mono);
-}
-
-.glow-red {
-  box-shadow: 0 0 12px var(--dk-red-glow);
-}
-
-.transition-darkroom {
-  transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* ── Liquid Glass (Restored) ────────────────────── */
