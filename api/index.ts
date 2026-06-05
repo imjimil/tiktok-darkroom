@@ -1,9 +1,9 @@
 // ──────────────────────────────────────────────
-// TikTok Darkroom — Vercel Express entry
+// TikTok Darkroom — Vercel API entry
 // ──────────────────────────────────────────────
-// Vercel zero-config: export the Express app from src/index.ts.
-// Do NOT use the legacy api/ folder — it fails to bundle the
-// monorepo server dist at runtime (FUNCTION_INVOCATION_FAILED).
+// Explicit /api serverless handler. Vercel zero-config src/index.ts
+// does NOT win over public/ static + SPA rewrites — /api/* was getting
+// index.html (405 on POST, HTML on GET).
 
 import { createApp } from '../server/src/app.js';
 
