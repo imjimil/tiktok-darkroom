@@ -6,6 +6,8 @@
 
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
+import type { ArchiveIdentity, PersistedDownload } from '../types';
+import { readManifest, writeManifest } from './manifest';
 
 const MAX_ZIP_SIZE = 500 * 1024 * 1024; // 500MB per zip chunk
 
@@ -139,6 +141,21 @@ export class FileSystemService {
 
   get hasDirHandle(): boolean {
     return this.dirHandle !== null;
+  }
+
+  /** Read the on-disk manifest (native mode only). */
+  async readDiskManifest() {
+    if (!this.useNative || !this.dirHandle) return null;
+    return readManifest(this.dirHandle);
+  }
+
+  /**
+   * Persist the manifest to disk (native mode only). Silent no-op for ZIP
+   * mode — the ZIP archive itself is the manifest in that workflow.
+   */
+  async writeDiskManifest(identity: ArchiveIdentity, entries: PersistedDownload[]): Promise<void> {
+    if (!this.useNative || !this.dirHandle) return;
+    await writeManifest(this.dirHandle, identity, entries);
   }
 
   // ── Private ────────────────────────────────

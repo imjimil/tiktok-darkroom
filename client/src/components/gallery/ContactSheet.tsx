@@ -2,6 +2,23 @@ import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { useExtractionStore } from '../../stores/useExtractionStore';
 import { useUIStore } from '../../stores/useUIStore';
 import { ContactSheetCell } from './ContactSheetCell';
+import type { DownloadedImage } from '../../types';
+
+function sortByDate(images: DownloadedImage[]): DownloadedImage[] {
+  return images.slice().sort((a, b) => {
+    const ta = parseDate(a.date);
+    const tb = parseDate(b.date);
+    if (ta !== tb) return tb - ta;
+    if (a.postId !== b.postId) return a.postId < b.postId ? 1 : -1;
+    return a.index - b.index;
+  });
+}
+
+function parseDate(date: string): number {
+  if (!date) return 0;
+  const t = new Date(date.replace(' ', 'T')).getTime();
+  return Number.isFinite(t) ? t : 0;
+}
 
 export function ContactSheet() {
   const { downloaded } = useExtractionStore();
@@ -17,7 +34,7 @@ export function ContactSheet() {
     [selectImage, setViewMode]
   );
 
-  const images = useMemo(() => downloaded, [downloaded]);
+  const images = useMemo(() => sortByDate(downloaded), [downloaded]);
   const displayedImages = images.slice(0, displayLimit);
 
   useEffect(() => {
@@ -40,13 +57,13 @@ export function ContactSheet() {
   if (images.length === 0) return null;
 
   return (
-    <div className="min-h-[100dvh] w-full relative bg-dk-bg p-6 md:p-16">
+    <div className="min-h-[100dvh] w-full relative bg-dk-bg px-4 py-6 md:p-16">
       {/* Header strip */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between mb-16 border-b border-black/5 pb-8 gap-4">
+      <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 md:mb-16 border-b border-black/5 pb-5 md:pb-8 gap-3 md:gap-4">
         <h2 className="font-display italic text-5xl md:text-7xl text-dk-silver leading-none">
           Archive
         </h2>
-        <span className="font-mono text-[10px] text-dk-silver-dim uppercase tracking-[0.2em] bg-black/5 px-4 py-2 rounded-full">
+        <span className="self-start md:self-auto font-mono text-[10px] text-dk-silver-dim uppercase tracking-[0.2em] bg-black/5 px-3 py-1.5 md:px-4 md:py-2 rounded-full">
           {images.length} Frames Extracted
         </span>
       </div>

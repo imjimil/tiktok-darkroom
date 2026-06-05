@@ -6,6 +6,7 @@ import express from 'express';
 import cors from 'cors';
 import extractRoutes from './routes/extract.js';
 import proxyRoutes from './routes/proxy.js';
+import profileRoutes from './routes/profile.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -21,6 +22,7 @@ app.use(express.json({ limit: '1mb' }));
 // ── Routes ───────────────────────────────────
 app.use('/api', extractRoutes);
 app.use('/api', proxyRoutes);
+app.use('/api', profileRoutes);
 
 // Health check
 app.get('/api/health', (_req, res) => {

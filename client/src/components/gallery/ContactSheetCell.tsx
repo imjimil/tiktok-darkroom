@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from 'react';
-import type { DownloadedImage } from '../../types';
+import type { DownloadedImage, LinkSource } from '../../types';
 import { motion } from 'framer-motion';
+import { BookmarkSimple, Heart, MagnifyingGlass } from '@phosphor-icons/react';
 import { getImageUrl } from '../../services/imageCache';
 
 interface ContactSheetCellProps {
@@ -8,6 +9,12 @@ interface ContactSheetCellProps {
   index: number;
   onClick: (index: number) => void;
 }
+
+const SOURCE_ICON = {
+  favorites: BookmarkSimple,
+  likes: Heart,
+  creator: MagnifyingGlass,
+} as const;
 
 export const ContactSheetCell = memo(function ContactSheetCell({
   image,
@@ -91,9 +98,25 @@ export const ContactSheetCell = memo(function ContactSheetCell({
           />
         )}
 
+        <SourceBadge source={image.source} />
+
         <div className="absolute inset-0 rounded-2xl shadow-[inset_0_0_0_1px_rgba(0,0,0,0.03)] pointer-events-none" />
         <div className="absolute inset-0 bg-white/0 group-hover:bg-white/10 transition-colors duration-500 z-10 pointer-events-none mix-blend-overlay" />
       </div>
     </motion.div>
   );
 });
+
+function SourceBadge({ source }: { source?: LinkSource }) {
+  if (!source) return null;
+  const Icon = SOURCE_ICON[source] ?? BookmarkSimple;
+  return (
+    <span
+      className="absolute top-3 left-3 z-20 flex items-center justify-center w-7 h-7 rounded-full bg-white/85 backdrop-blur-sm border border-black/5 shadow-sm opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+      aria-label={source}
+      title={source.charAt(0).toUpperCase() + source.slice(1)}
+    >
+      <Icon weight="light" className="w-3.5 h-3.5 text-dk-silver-dim" />
+    </span>
+  );
+}

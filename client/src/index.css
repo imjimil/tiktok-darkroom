@@ -163,3 +163,12 @@ body {
     width: 3px;
   }
 }
+
+/* ── Scrollbar-hide utility (used by horizontal carousels) ─── */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}

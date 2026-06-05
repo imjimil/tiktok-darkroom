@@ -1,132 +1,437 @@
+// ──────────────────────────────────────────────
+// LandingPage
+// ──────────────────────────────────────────────
+// One-fold hero with an isolated kinetic film-strip (right column on desktop,
+// faded full-bleed background on mobile), a scroll-revealed narrative below,
+// and a sticky CTA that fades in once the user scrolls past the hero.
+
+import { memo, useMemo, useState } from 'react';
+import { motion, useScroll, useMotionValueEvent, type Variants } from 'framer-motion';
+import {
+  ArrowRight,
+  ShieldCheck,
+  DownloadSimple,
+  Faders,
+  ImagesSquare,
+  CaretRight,
+} from '@phosphor-icons/react';
 import { useUIStore } from '../../stores/useUIStore';
-import { motion, Variants } from 'framer-motion';
-import { ArrowRight, ShieldCheck, DownloadSimple, Faders, ImagesSquare } from '@phosphor-icons/react';
 
 export function LandingPage() {
-  const { setViewMode } = useUIStore();
+  const setViewMode = useUIStore((s) => s.setViewMode);
+  const [scrolled, setScrolled] = useState(false);
 
-  const containerVariants: Variants = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.15,
-        delayChildren: 0.2,
-      },
-    },
-  };
+  const { scrollY } = useScroll();
+  useMotionValueEvent(scrollY, 'change', (latest) => {
+    setScrolled(latest > 240);
+  });
 
-  const itemVariants: Variants = {
-    hidden: { opacity: 0, y: 30 },
-    show: { 
-      opacity: 1, 
-      y: 0,
-      transition: { type: "spring", stiffness: 100, damping: 20 }
-    },
-  };
+  const enter = () => setViewMode('ingest');
 
   return (
-    <div className="min-h-[100dvh] w-full bg-dk-bg overflow-x-hidden relative flex flex-col justify-between">
-      {/* Soft Ethereal Background Graphic */}
-      <div className="absolute top-0 right-0 w-3/4 h-[80vh] bg-gradient-radial from-dk-accent/20 to-transparent opacity-60 pointer-events-none blur-3xl rounded-full translate-x-1/4 -translate-y-1/4" />
-
-      {/* Header */}
-      <header className="w-full p-8 md:p-12 flex justify-between items-center relative z-10">
-        <button
-          onClick={() => setViewMode('landing')}
-          aria-label="Return to home"
-          className="group focus:outline-none"
-        >
-          <h1 className="font-display italic text-2xl md:text-3xl text-dk-silver transition-opacity duration-500 group-hover:opacity-60 group-active:translate-y-[1px]">
-            Darkroom
-          </h1>
-        </button>
-        <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-sm border border-black/5">
-          <ShieldCheck weight="fill" className="text-dk-silver-dim w-4 h-4" />
-          <span className="font-mono text-[9px] uppercase tracking-widest text-dk-silver-dim">Local First</span>
-        </div>
-      </header>
-
-      {/* Main Hero Content */}
-      <main className="flex-1 flex flex-col lg:flex-row items-center px-8 md:px-16 lg:px-24 py-12 gap-16 relative z-10 max-w-7xl mx-auto w-full">
-        
-        {/* Left Column - Typography & CTAs */}
-        <motion.div 
-          className="flex-1 flex flex-col items-start"
-          variants={containerVariants}
-          initial="hidden"
-          animate="show"
-        >
-          <motion.div variants={itemVariants} className="mb-4">
-            <span className="font-mono text-[10px] text-dk-silver-dim uppercase tracking-[0.2em] bg-white px-4 py-2 rounded-full shadow-sm border border-black/5">
-              Extraction Core v2.0
-            </span>
-          </motion.div>
-          
-          <motion.h2 variants={itemVariants} className="font-display italic text-6xl md:text-8xl lg:text-9xl text-dk-silver leading-[0.9] tracking-tight mb-8">
-            Your TikTok archive,<br/>developed locally.
-          </motion.h2>
-          
-          <motion.p variants={itemVariants} className="font-body text-lg md:text-xl text-dk-silver-dim max-w-xl leading-relaxed mb-12">
-            Recover and preserve your saved TikTok image galleries. Darkroom processes your JSON data export entirely in your browser—no uploads, no cloud storage.
-          </motion.p>
-          
-          <motion.div variants={itemVariants} className="flex gap-4">
-            <button
-              onClick={() => setViewMode('ingest')}
-              className="h-16 px-10 bg-dk-silver text-white rounded-full font-body text-base hover:bg-black transition-all duration-500 shadow-diffused flex items-center gap-4 group"
-            >
-              Enter Darkroom
-              <ArrowRight weight="bold" className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </button>
-          </motion.div>
-        </motion.div>
-
-        {/* Right Column - Editorial Bento Guide */}
-        <motion.div 
-          className="w-full lg:w-5/12 flex flex-col gap-6"
-          variants={containerVariants}
-          initial="hidden"
-          animate="show"
-        >
-          <motion.div variants={itemVariants} className="bg-white p-8 rounded-[2rem] shadow-diffused border border-black/5 relative overflow-hidden group">
-            <div className="w-12 h-12 bg-dk-bg rounded-full flex items-center justify-center mb-6 border border-black/5">
-              <DownloadSimple weight="light" className="w-5 h-5 text-dk-silver" />
-            </div>
-            <h3 className="font-display italic text-2xl text-dk-silver mb-2">1. Export Data</h3>
-            <p className="font-body text-sm text-dk-silver-dim leading-relaxed">
-              Request your data export from the TikTok app in JSON format. Download the zip file and extract it.
-            </p>
-          </motion.div>
-
-          <motion.div variants={itemVariants} className="bg-white p-8 rounded-[2rem] shadow-diffused border border-black/5 relative overflow-hidden">
-            <div className="w-12 h-12 bg-dk-bg rounded-full flex items-center justify-center mb-6 border border-black/5">
-              <Faders weight="light" className="w-5 h-5 text-dk-silver" />
-            </div>
-            <h3 className="font-display italic text-2xl text-dk-silver mb-2">2. Initialize Core</h3>
-            <p className="font-body text-sm text-dk-silver-dim leading-relaxed">
-              Drop the `user_data_tiktok.json` file into the Darkroom canvas. We instantly parse thousands of links without hitting any servers.
-            </p>
-          </motion.div>
-
-          <motion.div variants={itemVariants} className="bg-white p-8 rounded-[2rem] shadow-diffused border border-black/5 relative overflow-hidden">
-            <div className="w-12 h-12 bg-dk-bg rounded-full flex items-center justify-center mb-6 border border-black/5">
-              <ImagesSquare weight="light" className="w-5 h-5 text-dk-silver" />
-            </div>
-            <h3 className="font-display italic text-2xl text-dk-silver mb-2">3. Develop Archive</h3>
-            <p className="font-body text-sm text-dk-silver-dim leading-relaxed">
-              Darkroom automatically identifies your saved slideshows and extracts high-resolution images into a beautiful, curated gallery.
-            </p>
-          </motion.div>
-        </motion.div>
-
-      </main>
-
-      {/* Footer */}
-      <footer className="w-full p-8 md:p-12 flex justify-between items-center relative z-10 border-t border-black/5 mt-12">
-        <span className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em]">Open Source Interface</span>
-        <span className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em]">Crafted meticulously</span>
-      </footer>
+    <div className="min-h-[100dvh] w-full bg-dk-bg relative overflow-x-hidden">
+      <BackgroundGlow />
+      <StickyHeader scrolled={scrolled} onEnter={enter} />
+      <Hero onEnter={enter} />
+      <NarrativeSection />
+      <PrivacyStrip />
+      <Footer />
     </div>
   );
 }
+
+// ── Hero ──────────────────────────────────────
+
+function Hero({ onEnter }: { onEnter: () => void }) {
+  return (
+    <section className="min-h-[100dvh] w-full pt-16 md:pt-24 pb-12 md:pb-16 px-5 md:px-12 lg:px-16 flex items-center relative z-10">
+      {/* Mobile-only background visual */}
+      <div className="lg:hidden absolute inset-0 pointer-events-none overflow-hidden">
+        <div className="absolute -right-12 top-16 w-[55vw] max-w-[260px] opacity-25">
+          <FilmStripVisual orientation="vertical" itemHeight={150} />
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-10 lg:gap-12 items-center relative">
+        <motion.div
+          initial="hidden"
+          animate="show"
+          variants={heroContainer}
+          className="flex flex-col items-start relative z-10"
+        >
+          <motion.div variants={heroItem} className="flex items-center gap-2 mb-5">
+            <span className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] bg-white px-3 py-1.5 rounded-full border border-black/5">
+              Local · 0 uploads
+            </span>
+            <span className="font-mono text-[9px] text-dk-silver-dim/70 uppercase tracking-[0.2em] hidden sm:inline">
+              Darkroom v2
+            </span>
+          </motion.div>
+
+          <motion.h2
+            variants={heroItem}
+            className="font-display italic text-[2.75rem] sm:text-6xl md:text-7xl text-dk-silver leading-[0.95] tracking-tight mb-5 md:mb-6"
+          >
+            Your TikTok archive,
+            <br />
+            developed locally.
+          </motion.h2>
+
+          <motion.p
+            variants={heroItem}
+            className="font-body text-base md:text-lg text-dk-silver-dim max-w-md md:max-w-lg leading-relaxed mb-7 md:mb-8"
+          >
+            Recover the slideshows you saved. Pull from anyone public.
+            Everything stays in your browser — no uploads, no cloud.
+          </motion.p>
+
+          <motion.div variants={heroItem} className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+            <button
+              onClick={onEnter}
+              className="h-14 px-7 bg-dk-silver text-white rounded-full font-body text-sm md:text-base hover:bg-black transition-all duration-500 shadow-diffused flex items-center justify-center gap-3 group active:translate-y-[1px]"
+            >
+              Enter Darkroom
+              <ArrowRight
+                weight="bold"
+                className="w-4 h-4 group-hover:translate-x-1 transition-transform"
+              />
+            </button>
+            <a
+              href="#how-it-works"
+              className="h-14 px-6 text-dk-silver-dim hover:text-dk-silver rounded-full font-body text-sm hover:bg-black/5 transition-all duration-500 flex items-center justify-center gap-2"
+            >
+              How it works
+            </a>
+          </motion.div>
+
+          <motion.p
+            variants={heroItem}
+            className="font-mono text-[9px] text-dk-silver-dim/70 uppercase tracking-[0.2em] mt-7 md:mt-8"
+          >
+            Free · No login · Open source
+          </motion.p>
+        </motion.div>
+
+        {/* Desktop hero visual */}
+        <div className="hidden lg:block">
+          <FilmStripVisual orientation="vertical" itemHeight={188} />
+        </div>
+      </div>
+
+      {/* Mobile scroll hint */}
+      <motion.div
+        className="lg:hidden absolute bottom-5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 pointer-events-none"
+        initial={{ opacity: 0, y: -6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.6, type: 'spring', stiffness: 100, damping: 20 }}
+      >
+        <span className="font-mono text-[9px] text-dk-silver-dim/70 uppercase tracking-[0.2em]">Scroll</span>
+        <motion.div
+          animate={{ y: [0, 5, 0] }}
+          transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+          className="w-px h-5 bg-dk-silver-dim/30"
+        />
+      </motion.div>
+    </section>
+  );
+}
+
+// ── Sticky header ─────────────────────────────
+
+function StickyHeader({ scrolled, onEnter }: { scrolled: boolean; onEnter: () => void }) {
+  const setViewMode = useUIStore((s) => s.setViewMode);
+  return (
+    <header className="sticky top-0 z-30 w-full">
+      <motion.div
+        animate={{
+          backgroundColor: scrolled ? 'rgba(248,247,243,0.88)' : 'rgba(248,247,243,0)',
+          borderColor: scrolled ? 'rgba(0,0,0,0.05)' : 'rgba(0,0,0,0)',
+        }}
+        transition={{ duration: 0.3 }}
+        className="backdrop-blur-md border-b"
+      >
+        <div className="max-w-7xl mx-auto w-full px-5 md:px-12 py-3.5 md:py-4 flex items-center justify-between">
+          <button
+            onClick={() => setViewMode('landing')}
+            aria-label="Return to home"
+            className="group focus:outline-none flex items-center gap-2"
+          >
+            <span className="font-display italic text-xl md:text-2xl text-dk-silver group-hover:opacity-70 transition-opacity">
+              Darkroom
+            </span>
+          </button>
+
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-white rounded-full border border-black/5">
+              <ShieldCheck weight="fill" className="text-dk-silver-dim w-3.5 h-3.5" />
+              <span className="font-mono text-[9px] uppercase tracking-widest text-dk-silver-dim">Local</span>
+            </span>
+
+            <motion.button
+              initial={false}
+              animate={{
+                opacity: scrolled ? 1 : 0,
+                scale: scrolled ? 1 : 0.92,
+                pointerEvents: scrolled ? 'auto' : 'none',
+              }}
+              transition={{ type: 'spring', stiffness: 100, damping: 20 }}
+              onClick={onEnter}
+              className="h-10 px-5 bg-dk-silver text-white rounded-full font-body text-xs hover:bg-black transition-colors duration-500 flex items-center gap-2 active:translate-y-[1px]"
+            >
+              Enter
+              <ArrowRight weight="bold" className="w-3.5 h-3.5" />
+            </motion.button>
+          </div>
+        </div>
+      </motion.div>
+    </header>
+  );
+}
+
+// ── Narrative ─────────────────────────────────
+
+const STEPS = [
+  {
+    icon: DownloadSimple,
+    title: 'Request export',
+    body: 'Open TikTok → Settings → Account → Download your data. Pick JSON format. TikTok emails you a link.',
+  },
+  {
+    icon: Faders,
+    title: 'Drop the file',
+    body: 'Open Darkroom, drop the JSON. We parse it in the browser. Nothing leaves your machine until you choose to develop.',
+  },
+  {
+    icon: ImagesSquare,
+    title: 'Develop the archive',
+    body: 'Pick favorites, likes, or any creator. We pull the full-resolution slideshow images straight to your downloads folder.',
+  },
+];
+
+function NarrativeSection() {
+  return (
+    <section
+      id="how-it-works"
+      className="relative z-10 pt-8 md:pt-20 pb-14 md:pb-24 px-5 md:px-12 lg:px-16"
+    >
+      <div className="max-w-7xl mx-auto">
+        <header className="mb-7 md:mb-12 max-w-2xl flex items-end justify-between gap-6">
+          <div>
+            <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] mb-3">Process</p>
+            <h3 className="font-display italic text-3xl md:text-5xl text-dk-silver leading-tight">
+              Three moves. No accounts, no servers, no waiting room.
+            </h3>
+          </div>
+          <span className="md:hidden flex items-center gap-1 font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] shrink-0 pb-1">
+            Swipe <CaretRight weight="bold" className="w-3 h-3" />
+          </span>
+        </header>
+
+        {/* Mobile: snap-x carousel; desktop: 3-col grid. */}
+        <ol className="flex md:grid md:grid-cols-3 gap-3 md:gap-5 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-2 md:pb-0 -mx-5 md:mx-0 px-5 md:px-0 scrollbar-hide">
+          {STEPS.map((step, idx) => {
+            const Icon = step.icon;
+            return (
+              <motion.li
+                key={step.title}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '-80px' }}
+                transition={{ type: 'spring', stiffness: 100, damping: 20, delay: idx * 0.06 }}
+                className="snap-start shrink-0 w-[78vw] sm:w-[62vw] md:w-auto bg-white border border-black/5 rounded-[2rem] p-6 md:p-7 shadow-diffused flex flex-col"
+              >
+                <div className="flex items-center justify-between mb-5">
+                  <div className="w-10 h-10 md:w-11 md:h-11 bg-dk-bg rounded-full flex items-center justify-center border border-black/5">
+                    <Icon weight="light" className="w-4 h-4 text-dk-silver" />
+                  </div>
+                  <span className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em]">
+                    0{idx + 1}
+                  </span>
+                </div>
+                <h4 className="font-display italic text-xl md:text-2xl text-dk-silver leading-tight mb-2">
+                  {step.title}
+                </h4>
+                <p className="font-body text-sm text-dk-silver-dim leading-relaxed">{step.body}</p>
+              </motion.li>
+            );
+          })}
+          {/* Trailing whitespace card so the last real card can fully snap on mobile. */}
+          <li className="md:hidden shrink-0 w-1" aria-hidden />
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+// ── Privacy strip ─────────────────────────────
+
+function PrivacyStrip() {
+  return (
+    <section className="relative z-10 px-5 md:px-12 lg:px-16 pb-16 md:pb-24">
+      <div className="max-w-7xl mx-auto">
+        <div className="bg-white border border-black/5 rounded-[2rem] p-6 md:p-10 shadow-diffused grid grid-cols-1 md:grid-cols-[1.2fr_1fr] gap-7 md:gap-10 items-center">
+          <div>
+            <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] mb-2">Privacy</p>
+            <h4 className="font-display italic text-2xl md:text-3xl text-dk-silver leading-tight mb-3">
+              Your data never touches a server we own.
+            </h4>
+            <p className="font-body text-sm text-dk-silver-dim leading-relaxed max-w-md">
+              Parsing happens in your browser. Image downloads go directly to a folder you pick. We proxy
+              TikTok image URLs only to dodge CORS — no caching, no logging.
+            </p>
+          </div>
+
+          <ul className="grid grid-cols-2 gap-2.5 md:gap-3">
+            <PrivacyTile label="Uploads" value="0" />
+            <PrivacyTile label="Accounts" value="0" />
+            <PrivacyTile label="Cloud storage" value="None" />
+            <PrivacyTile label="Cookies" value="None" />
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PrivacyTile({ label, value }: { label: string; value: string }) {
+  return (
+    <li className="bg-dk-bg border border-black/5 rounded-[1.25rem] p-4 md:p-5">
+      <p className="font-mono text-[8px] text-dk-silver-dim uppercase tracking-[0.2em] mb-1.5">{label}</p>
+      <p className="font-display italic text-xl md:text-2xl text-dk-silver leading-none">{value}</p>
+    </li>
+  );
+}
+
+// ── Footer ────────────────────────────────────
+
+function Footer() {
+  return (
+    <footer className="relative z-10 border-t border-black/5">
+      <div className="max-w-7xl mx-auto w-full px-5 md:px-12 py-5 flex items-center justify-between gap-3">
+        <span className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em]">
+          Open source · MIT
+        </span>
+        <span className="hidden sm:inline font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em]">
+          Built for the archive
+        </span>
+      </div>
+    </footer>
+  );
+}
+
+// ── Background ────────────────────────────────
+
+function BackgroundGlow() {
+  return (
+    <div
+      aria-hidden
+      className="fixed top-0 right-0 w-[80vw] h-[80vh] bg-gradient-radial from-dk-accent/15 to-transparent opacity-50 pointer-events-none blur-3xl rounded-full translate-x-1/3 -translate-y-1/4"
+    />
+  );
+}
+
+// ── Hero animation variants ───────────────────
+
+const heroContainer: Variants = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: { staggerChildren: 0.07, delayChildren: 0.05 },
+  },
+};
+
+const heroItem: Variants = {
+  hidden: { opacity: 0, y: 16 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: { type: 'spring', stiffness: 100, damping: 20 },
+  },
+};
+
+// ──────────────────────────────────────────────
+// FilmStripVisual (isolated leaf — perpetual motion)
+// ──────────────────────────────────────────────
+// Vertical film-strip of placeholder frames cascading upward in an infinite
+// loop. Pure transform animation, GPU-friendly. Memoized so the parent's
+// scroll-driven re-renders never hit it.
+
+interface FilmStripVisualProps {
+  orientation?: 'vertical';
+  itemHeight?: number;
+}
+
+const FRAME_COUNT = 6;
+const FRAME_GAP_PX = 20;
+
+const FilmStripVisual = memo(function FilmStripVisual({
+  itemHeight = 188,
+}: FilmStripVisualProps) {
+  const seeds = useMemo(
+    () => Array.from({ length: FRAME_COUNT }, (_, i) => `darkroom-${i}-${Math.floor(Math.random() * 1e6)}`),
+    [],
+  );
+
+  const stripHeight = FRAME_COUNT * (itemHeight + FRAME_GAP_PX);
+  const duration = Math.max(24, FRAME_COUNT * 5);
+
+  return (
+    <div
+      className="relative w-full max-w-[280px] mx-auto h-[440px] overflow-hidden"
+      style={{
+        maskImage: 'linear-gradient(to bottom, transparent, black 18%, black 82%, transparent)',
+        WebkitMaskImage: 'linear-gradient(to bottom, transparent, black 18%, black 82%, transparent)',
+      }}
+    >
+      <motion.div
+        className="absolute inset-x-0 flex flex-col"
+        style={{ gap: FRAME_GAP_PX }}
+        animate={{ y: [0, -stripHeight] }}
+        transition={{ duration, repeat: Infinity, ease: 'linear' }}
+      >
+        {[...seeds, ...seeds].map((seed, i) => (
+          <FilmFrame
+            key={`${seed}-${i}`}
+            seed={seed}
+            index={i}
+            height={itemHeight}
+          />
+        ))}
+      </motion.div>
+    </div>
+  );
+});
+
+const FilmFrame = memo(function FilmFrame({
+  seed,
+  index,
+  height,
+}: {
+  seed: string;
+  index: number;
+  height: number;
+}) {
+  const tilt = index % 2 === 0 ? -1.5 : 1.5;
+  const imgHeight = Math.round(height * 0.72);
+  return (
+    <div
+      className="bg-white rounded-2xl p-3 shadow-diffused border border-black/5"
+      style={{ transform: `rotate(${tilt}deg)` }}
+    >
+      <img
+        src={`https://picsum.photos/seed/${seed}/520/520`}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className="w-full object-cover rounded-xl bg-dk-bg"
+        style={{ height: imgHeight }}
+      />
+      <div className="flex items-center justify-between mt-2 px-1">
+        <span className="font-mono text-[8px] text-dk-silver-dim uppercase tracking-[0.2em]">
+          frame {String(index + 1).padStart(2, '0')}
+        </span>
+        <span className="w-1.5 h-1.5 rounded-full bg-dk-accent/70" />
+      </div>
+    </div>
+  );
+});

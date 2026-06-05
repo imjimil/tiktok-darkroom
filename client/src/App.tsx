@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useUIStore } from './stores/useUIStore';
 import { DarkroomShell } from './components/layout/DarkroomShell';
-import { DropZone } from './components/ingestion/DropZone';
+import { IngestHub } from './components/ingestion/IngestHub';
 import { ExtractionPanel } from './components/queue/ExtractionPanel';
 import { ContactSheet } from './components/gallery/ContactSheet';
 import { PolaroidView } from './components/gallery/PolaroidView';
@@ -57,7 +57,7 @@ function App() {
 
   return (
     <DarkroomShell>
-      {viewMode === 'ingest' && <DropZone />}
+      {viewMode === 'ingest' && <IngestHub />}
       {viewMode === 'queue' && <ExtractionPanel />}
       {viewMode === 'contact-sheet' && <ContactSheet />}
       {viewMode === 'polaroid' && <PolaroidView />}

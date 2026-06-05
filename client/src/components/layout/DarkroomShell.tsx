@@ -92,20 +92,21 @@ export function DarkroomShell({ children }: { children: ReactNode }) {
         </div>
       </nav>
 
-      {/* Mobile Top Banner - Elegant Editorial */}
-      <header className="md:hidden flex flex-col items-center justify-center pt-12 pb-6 px-6 relative z-40 bg-dk-bg">
+      {/* Mobile Top Banner — compact strip so it doesn't compete with the
+          contextual headers (StepShell, ExtractionPanel, etc.). */}
+      <header className="md:hidden flex items-center justify-between px-5 pt-4 pb-2 relative z-40 bg-dk-bg">
         <button
           onClick={() => setViewMode('landing')}
           aria-label="Return to home"
-          className="flex flex-col items-center group focus:outline-none"
+          className="group focus:outline-none flex items-center gap-2"
         >
-          <h1 className="font-display italic text-5xl text-dk-silver leading-none mb-2 transition-opacity duration-500 group-hover:opacity-60 group-active:translate-y-[1px]">
+          <h1 className="font-display italic text-xl text-dk-silver leading-none transition-opacity duration-500 group-hover:opacity-60 group-active:translate-y-[1px]">
             Darkroom
           </h1>
-          <p className="font-mono text-[8px] text-dk-silver-dim uppercase tracking-[0.2em] transition-opacity duration-500 group-hover:opacity-60">
-            Extraction Core v2.0
-          </p>
         </button>
+        <span className="font-mono text-[8px] text-dk-silver-dim uppercase tracking-[0.2em]">
+          v2.0
+        </span>
       </header>
 
       {/* Right Content Pane */}

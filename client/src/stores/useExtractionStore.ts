@@ -1,10 +1,19 @@
 import { create } from 'zustand';
-import type { SlideshowItem, FailedItem, DownloadedImage, PersistedSession, ExtractionPhase } from '../types';
+import type {
+  DownloadedImage,
+  ExtractionPhase,
+  FailedItem,
+  ParsedLink,
+  PersistedDownload,
+  PersistedSession,
+  SlideshowItem,
+} from '../types';
 import { identifySlideshows, downloadSlideshowImages } from '../services/extractionQueue';
 import { fileSystemService } from '../services/fileSystem';
 import { useIngestionStore } from './useIngestionStore';
-import { saveSession, clearSession, saveDirHandle } from '../services/sessionStore';
+import { saveSession, clearSession, saveDirHandle, deleteSnapshot } from '../services/sessionStore';
 import { clearImageCache } from '../services/imageCache';
+import { downloadedPostIds, entriesForArchive } from '../services/manifest';
 
 interface ExtractionState {
   phase: ExtractionPhase;
@@ -36,6 +45,7 @@ interface ExtractionState {
   reset: () => Promise<void>;
   shelve: () => void;
   hydrate: (snapshot: PersistedSession) => void;
+  hydrateManifest: (entries: PersistedDownload[]) => void;
 }
 
 const PREFLIGHT_THRESHOLD = 500;
@@ -60,7 +70,6 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
     const links = useIngestionStore.getState().parsedLinks;
     if (links.length === 0) return;
 
-    // Step 1: pre-flight gate for large archives
     if (!method) {
       const phase: ExtractionPhase = links.length > PREFLIGHT_THRESHOLD ? 'preflight' : 'selecting-storage';
       set({
@@ -74,7 +83,6 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
 
     set({ storageMethod: method });
 
-    // Step 2: initialize file system
     if (method === 'native') {
       try {
         const result = await fileSystemService.selectDirectory();
@@ -95,17 +103,37 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
       set({ outputDir: 'Downloads (ZIP)' });
     }
 
-    // Step 3: setup loop state (fresh extraction always starts at 0)
+    // Decide what to seed from the existing on-disk manifest based on the
+    // user's re-upload decision and scope it to the current archive handle.
+    const ingest = useIngestionStore.getState();
+    const decision = ingest.reuploadDecision;
+    const handle = ingest.identity?.handle ?? null;
+
+    if (decision === 'clear') {
+      // Wipe everything for this archive before extracting.
+      await deleteSnapshot(handle);
+      await fileSystemService.writeDiskManifest(
+        ingest.identity ?? { handle: null, displayName: null, avatarDataUrl: null, bio: null, exportImportedAt: null, exportFileName: null },
+        [],
+      );
+    }
+
+    let seededManifest: PersistedDownload[] = [];
+    if (decision === 'skip-done') {
+      const existing = await fileSystemService.readDiskManifest();
+      seededManifest = entriesForArchive(existing?.entries ?? [], handle);
+    }
+
     const controller = new AbortController();
     set({
       phase: 'extracting',
       abortController: controller,
       cursorIndex: 0,
-      savedPhotos: 0,
+      savedPhotos: seededManifest.length,
       slideshows: [],
       skippedVideos: [],
       failed: [],
-      downloaded: [],
+      downloaded: seededManifest,
     });
     void persistSnapshot();
 
@@ -204,6 +232,14 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
       abortController: null,
     });
   },
+
+  /** Replace the in-memory manifest with one read from disk (resume flow). */
+  hydrateManifest: (entries: PersistedDownload[]) => {
+    set({
+      downloaded: entries,
+      savedPhotos: Math.max(get().savedPhotos, entries.length),
+    });
+  },
 }));
 
 /** Snapshot the current session state into IndexedDB. */
@@ -211,15 +247,18 @@ async function persistSnapshot(): Promise<void> {
   const ext = useExtractionStore.getState();
   const ing = useIngestionStore.getState();
 
-  // Don't persist a session that hasn't actually started.
   if (ext.phase === 'idle' && ing.parsedLinks.length === 0) return;
+  if (!ing.identity) return;
 
   const snapshot: PersistedSession = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     fileName: ing.fileName,
     sessionStartedAt: ext.sessionStartedAt ?? Date.now(),
     lastActivityAt: Date.now(),
+    identity: ing.identity,
+    ingestConfig: ing.ingestConfig,
     parsedLinks: ing.parsedLinks,
+    rawLinks: ing.rawLinks,
     phase: ext.phase,
     storageMethod: ext.storageMethod,
     outputDir: ext.outputDir,
@@ -241,21 +280,36 @@ async function processQueue(controller: AbortController) {
   let currentIndex = state.cursorIndex;
 
   const BATCH_SIZE = 10;
+  const alreadyOnDisk = downloadedPostIds(state.downloaded);
 
   for (let i = currentIndex; i < links.length; i += BATCH_SIZE) {
     if (controller.signal.aborted) break;
 
-    const batch = links.slice(i, i + BATCH_SIZE);
+    const rawBatch = links.slice(i, i + BATCH_SIZE);
     const batchOffset = i;
+
+    // Skip post IDs already saved to disk (resumed runs, incremental imports,
+    // creator lookups overlapping the user's own bookmarks).
+    const skipCount = rawBatch.filter((l) => alreadyOnDisk.has(l.id)).length;
+    const batch: ParsedLink[] = rawBatch.filter((l) => !alreadyOnDisk.has(l.id));
+
+    if (skipCount > 0) {
+      useExtractionStore.setState((s) => ({
+        cursorIndex: Math.max(s.cursorIndex, batchOffset + skipCount),
+      }));
+    }
+
+    if (batch.length === 0) {
+      currentIndex = Math.min(i + BATCH_SIZE, links.length);
+      useExtractionStore.setState({ cursorIndex: currentIndex });
+      continue;
+    }
 
     const identResult = await identifySlideshows(
       batch,
       (update) => {
         useExtractionStore.setState((s) => ({
-          // update.current is 1-indexed within the current batch; add the
-          // batch's global offset so the counter advances per link rather
-          // than jumping every BATCH_SIZE links.
-          cursorIndex: Math.max(s.cursorIndex, batchOffset + update.current),
+          cursorIndex: Math.max(s.cursorIndex, batchOffset + skipCount + update.current),
           slideshows: update.result?.slideshow ? [...s.slideshows, update.result.slideshow] : s.slideshows,
           skippedVideos: update.result?.type === 'video' ? [...s.skippedVideos, update.item || ''] : s.skippedVideos,
           failed: update.result?.failed ? [...s.failed, update.result.failed] : s.failed,
@@ -267,9 +321,13 @@ async function processQueue(controller: AbortController) {
     if (controller.signal.aborted) break;
 
     if (identResult.slideshows.length > 0) {
+      const archiveHandle = useIngestionStore.getState().identity?.handle ?? null;
       await downloadSlideshowImages(
         identResult.slideshows,
         (update) => {
+          if (update.result?.downloaded) {
+            alreadyOnDisk.add(update.result.downloaded.postId);
+          }
           useExtractionStore.setState((s) => ({
             savedPhotos: s.savedPhotos + (update.result?.downloaded ? 1 : 0),
             downloaded: update.result?.downloaded ? [...s.downloaded, update.result.downloaded] : s.downloaded,
@@ -277,6 +335,7 @@ async function processQueue(controller: AbortController) {
           }));
         },
         controller.signal,
+        archiveHandle,
       );
     }
 
@@ -285,14 +344,20 @@ async function processQueue(controller: AbortController) {
     currentIndex = Math.min(i + BATCH_SIZE, links.length);
     useExtractionStore.setState({ cursorIndex: currentIndex });
 
-    // Persist after every batch boundary — survives tab close.
     await persistSnapshot();
+    await flushManifestToDisk();
   }
 
-  // If completed naturally without abortion
   if (!controller.signal.aborted) {
     await fileSystemService.finalize();
     useExtractionStore.setState({ phase: 'complete' });
     await persistSnapshot();
+    await flushManifestToDisk();
   }
+}
+
+async function flushManifestToDisk(): Promise<void> {
+  const identity = useIngestionStore.getState().identity;
+  if (!identity) return;
+  await fileSystemService.writeDiskManifest(identity, useExtractionStore.getState().downloaded);
 }

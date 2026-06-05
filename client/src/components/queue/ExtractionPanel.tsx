@@ -53,7 +53,7 @@ export function ExtractionPanel() {
           : 'Pipeline paused';
 
   return (
-    <div className="min-h-[100dvh] flex flex-col p-6 md:p-16 relative overflow-hidden bg-dk-bg">
+    <div className="min-h-[100dvh] flex flex-col px-4 py-6 md:p-16 relative overflow-hidden bg-dk-bg">
       {/* Soft Ethereal Percentage Background */}
       {!isSelectingStorage && !isPreflight && (
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-[0.03] z-0">
@@ -65,10 +65,10 @@ export function ExtractionPanel() {
 
       <div className="relative z-10 w-full max-w-5xl mx-auto flex flex-col h-full flex-1">
         {/* Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-8 mb-16">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 md:gap-8 mb-8 md:mb-16">
           <div>
-            <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-dk-accent mb-4">{headerLabel}</p>
-            <h2 className="font-display italic text-5xl md:text-7xl text-dk-silver leading-[1.1]">{headerTitle}</h2>
+            <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-dk-accent mb-3 md:mb-4">{headerLabel}</p>
+            <h2 className="font-display italic text-4xl sm:text-5xl md:text-7xl text-dk-silver leading-[1.05]">{headerTitle}</h2>
           </div>
 
           {!isSelectingStorage && !isPreflight && (
@@ -157,9 +157,9 @@ export function ExtractionPanel() {
               animate={{ opacity: 1, y: 0 }}
               className="flex flex-col lg:flex-row gap-8 lg:gap-16 flex-1 h-full min-h-0"
             >
-              <div className="w-full lg:w-1/3 flex flex-col gap-8">
-                <div className="bg-white p-8 rounded-[2rem] shadow-diffused border border-black/5 relative overflow-hidden">
-                  <p className="font-mono text-[10px] text-dk-silver-dim uppercase tracking-widest mb-8">Unified pipeline progress</p>
+              <div className="w-full lg:w-1/3 flex flex-col gap-4 md:gap-8">
+                <div className="bg-white p-6 md:p-8 rounded-[2rem] shadow-diffused border border-black/5 relative overflow-hidden">
+                  <p className="font-mono text-[10px] text-dk-silver-dim uppercase tracking-widest mb-6 md:mb-8">Unified pipeline progress</p>
 
                   <div className="h-2 w-full bg-dk-bg rounded-full overflow-hidden mb-6">
                     <motion.div
@@ -179,19 +179,19 @@ export function ExtractionPanel() {
                   </div>
                 </div>
 
-                <div className="bg-white p-8 rounded-[2rem] shadow-diffused border border-black/5 flex flex-col items-center text-center">
-                  <p className="font-display italic text-6xl text-dk-accent mb-2">{savedPhotos}</p>
+                <div className="bg-white p-6 md:p-8 rounded-[2rem] shadow-diffused border border-black/5 flex flex-col items-center text-center">
+                  <p className="font-display italic text-5xl md:text-6xl text-dk-accent mb-2">{savedPhotos}</p>
                   <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-widest">High-res photos saved</p>
                   {outputDir && (
-                    <div className="mt-6 px-4 py-2 bg-dk-bg rounded-full border border-black/5 inline-block">
-                      <p className="font-mono text-[8px] text-dk-silver-dim uppercase tracking-widest">Dest: {outputDir}</p>
+                    <div className="mt-5 md:mt-6 px-4 py-2 bg-dk-bg rounded-full border border-black/5 inline-block max-w-full">
+                      <p className="font-mono text-[8px] text-dk-silver-dim uppercase tracking-widest truncate">Dest: {outputDir}</p>
                     </div>
                   )}
                 </div>
               </div>
 
               {/* Activity Log */}
-              <div className="flex-1 bg-white rounded-[2rem] shadow-diffused border border-black/5 p-8 flex flex-col overflow-hidden">
+              <div className="flex-1 bg-white rounded-[2rem] shadow-diffused border border-black/5 p-6 md:p-8 flex flex-col overflow-hidden min-h-[260px]">
                 <h3 className="font-mono text-[10px] text-dk-silver-dim uppercase tracking-[0.2em] mb-8">Recent activity</h3>
 
                 <div className="flex-1 overflow-y-auto pr-4 custom-scrollbar relative">
@@ -256,11 +256,11 @@ function PreflightCard({ totalLinks, onContinue, onCancel }: PreflightCardProps)
       exit={{ opacity: 0, y: -20 }}
       className="flex-1 flex items-center justify-center"
     >
-      <div className="w-full max-w-3xl bg-white shadow-diffused rounded-[2.5rem] border border-black/5 p-10 md:p-14">
+      <div className="w-full max-w-3xl bg-white shadow-diffused rounded-[2.5rem] border border-black/5 p-6 md:p-14">
         <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] mb-4">
           Heads up
         </p>
-        <h3 className="font-display italic text-4xl md:text-5xl text-dk-silver leading-tight mb-8">
+        <h3 className="font-display italic text-3xl md:text-5xl text-dk-silver leading-tight mb-8">
           You've got <span className="text-dk-accent">{totalLinks.toLocaleString()}</span> bookmarks. This will take a while.
         </h3>
 
