@@ -60,6 +60,15 @@ export function createApp() {
     });
   });
 
+  // Vercel requires explicit error handling — unhandled errors can leave
+  // the serverless function in a bad state.
+  app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error('[express] unhandled error:', err);
+    if (res.headersSent) return;
+    const message = err instanceof Error ? err.message : 'Internal server error';
+    res.status(500).json({ success: false, error: message });
+  });
+
   return app;
 }
 

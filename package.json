@@ -2,6 +2,7 @@
   "name": "tiktok-darkroom",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Local-first TikTok slideshow archiver with a film-processing inspired UI",
   "workspaces": [
     "client",
@@ -19,5 +20,9 @@
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
   }
 }
