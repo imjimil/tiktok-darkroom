@@ -55,6 +55,7 @@ export function IngestHub() {
   const bounds = useMemo(() => dateBounds(rawLinks), [rawLinks]);
 
   const isReady = status === 'parsed' && rawLinks.length > 0 && identity !== null;
+  const hasBaseline = !!diff?.baselineKind;
   const hasMatches = parsedLinks.length > 0;
 
   const [step, setStep] = useState<StepId>('source');
@@ -76,10 +77,7 @@ export function IngestHub() {
 
   const goBack = () => {
     if (step === 'review') setStep('configure');
-    else if (step === 'configure') {
-      clearData();
-      setStep('source');
-    }
+    else if (step === 'configure') setStep('source');
   };
 
   const handleHardReset = async () => {
@@ -96,6 +94,9 @@ export function IngestHub() {
 
   const configureBody = isReady && identity ? (
     <div className="flex flex-col gap-6 md:gap-8">
+      <div className="md:hidden">
+        {mode === 'export' && <ExportDropPanel />}
+      </div>
       <ArchiveIdentityStrip
         identity={identity}
         rawCount={rawLinks.length}
@@ -122,7 +123,7 @@ export function IngestHub() {
   const reviewBody = isReady && identity ? (
     <div className="flex flex-col gap-6 md:gap-8">
       {mode === 'export' && reuploadState && <ReuploadDecisionPanel state={reuploadState} />}
-      {mode === 'export' && diff && (
+      {mode === 'export' && hasBaseline && diff && (
         <DiffReviewPanel
           diff={diff}
           filteredCount={parsedLinks.length}
@@ -130,10 +131,11 @@ export function IngestHub() {
           onDevelopAll={() => handleDevelop('all')}
         />
       )}
-      {(mode === 'creator' || !diff) && (
+      {(mode === 'creator' || !hasBaseline) && (
         <DevelopCta
           hasMatches={hasMatches}
           parsedCount={parsedLinks.length}
+          showAddOlderHint={mode === 'export'}
           onClear={clearData}
           onDevelop={() => handleDevelop('all')}
         />
@@ -166,7 +168,7 @@ export function IngestHub() {
           </div>
         </header>
 
-        <section className="flex flex-col gap-8">{!isReady && sourceBody}</section>
+        <section className="flex flex-col gap-8">{sourceBody}</section>
 
         {isReady && (
           <>
@@ -210,11 +212,16 @@ export function IngestHub() {
           Back
         </button>
         <button
-          onClick={() => handleDevelop('all')}
-          disabled={!hasMatches}
+          onClick={() => handleDevelop(hasBaseline && diff && diff.added.length > 0 ? 'delta' : 'all')}
+          disabled={!hasMatches || (hasBaseline && (diff?.added.length ?? 0) === 0)}
           className="h-11 flex-1 px-5 bg-dk-silver text-white rounded-full font-body text-sm hover:bg-black transition-colors duration-500 flex items-center justify-center gap-2 active:translate-y-[1px] disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          Develop {hasMatches ? parsedLinks.length.toLocaleString() : ''}
+          Develop{' '}
+          {hasBaseline && diff
+            ? diff.added.length.toLocaleString()
+            : hasMatches
+              ? parsedLinks.length.toLocaleString()
+              : ''}
           <ArrowRight weight="bold" className="w-3.5 h-3.5" />
         </button>
       </>
@@ -321,11 +328,13 @@ function SourcePane({
 function DevelopCta({
   hasMatches,
   parsedCount,
+  showAddOlderHint,
   onClear,
   onDevelop,
 }: {
   hasMatches: boolean;
   parsedCount: number;
+  showAddOlderHint?: boolean;
   onClear: () => void;
   onDevelop: () => void;
 }) {
@@ -345,6 +354,11 @@ function DevelopCta({
             <>No posts match. Widen the window.</>
           )}
         </p>
+        {showAddOlderHint && hasMatches && (
+          <p className="font-body text-sm text-dk-silver-dim leading-relaxed mt-3 max-w-md">
+            Add an older export above to skip what you already developed.
+          </p>
+        )}
       </div>
       <div className="flex gap-3">
         <button

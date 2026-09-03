@@ -199,7 +199,7 @@ const STEPS = [
   {
     icon: Faders,
     title: 'Drop the file',
-    body: 'Open Darkroom, drop the JSON. We parse it in the browser. Nothing leaves your machine until you choose to develop.',
+    body: 'Open Darkroom, drop one JSON or several over time. We parse in the browser and develop only what is new.',
   },
   {
     icon: ImagesSquare,

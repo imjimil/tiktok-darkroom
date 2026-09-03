@@ -11,9 +11,14 @@ interface DiffReviewPanelProps {
 
 export function DiffReviewPanel({ diff, filteredCount, onDevelopDelta, onDevelopAll }: DiffReviewPanelProps) {
   const newCount = diff.added.length;
-  const previousLabel = diff.previousImportAt
-    ? `Last import ${formatRelative(diff.previousImportAt)}`
-    : 'First import for this archive';
+  const previousLabel =
+    diff.baselineKind === 'files'
+      ? diff.baselineFileNames.length === 1
+        ? `vs ${diff.baselineFileNames[0]}`
+        : `vs ${diff.baselineFileNames.length} older exports`
+      : diff.previousImportAt
+        ? `Last import ${formatRelative(diff.previousImportAt)}`
+        : 'Previous import on this device';
 
   return (
     <motion.section
@@ -83,7 +88,9 @@ export function DiffReviewPanel({ diff, filteredCount, onDevelopDelta, onDevelop
 
         <div className="p-8 md:p-10 bg-dk-bg/40 flex flex-col min-h-[280px]">
           <div className="flex items-center justify-between mb-6">
-            <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em]">New since last import</p>
+            <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em]">
+              {diff.baselineKind === 'files' ? 'New since the older export' : 'New since last import'}
+            </p>
             <span className="font-mono text-[10px] text-dk-silver-dim">
               {newCount > 0 ? `Showing ${Math.min(newCount, 30)} of ${newCount.toLocaleString()}` : '—'}
             </span>

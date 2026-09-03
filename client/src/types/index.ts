@@ -129,6 +129,21 @@ export interface DiffResult {
   unchanged: number;
   previousImportAt: number | null;
   previousFileName: string | null;
+  /** Where the baseline came from. Null when this is a first import. */
+  baselineKind: 'idb' | 'files' | null;
+  baselineFileNames: string[];
+}
+
+/** One TikTok JSON currently loaded in the ingest tray. */
+export interface LoadedExport {
+  id: string;
+  fileName: string;
+  lastModified: number;
+  identity: ArchiveIdentity;
+  favorites: ParsedLink[];
+  likes: ParsedLink[];
+  lastActivityAt: number;
+  fingerprint: string;
 }
 
 /** Counts surfaced in the ingest UI for live preview. */

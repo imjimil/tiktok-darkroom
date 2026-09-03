@@ -5,7 +5,15 @@
 // the same archive identity. The output drives the diff review screen
 // and the delta-only extraction queue.
 
-import type { DiffResult, ExportSnapshot, LinkSource, ParsedLink } from '../types';
+import type {
+  DiffResult,
+  ExportSnapshot,
+  LinkSource,
+  LoadedExport,
+  ParsedLink,
+} from '../types';
+
+export type BaselineKind = 'idb' | 'files' | null;
 
 /**
  * Diff a newly parsed set of links against a stored snapshot.
@@ -14,6 +22,8 @@ import type { DiffResult, ExportSnapshot, LinkSource, ParsedLink } from '../type
 export function diffAgainstSnapshot(
   newLinks: ParsedLink[],
   prior: ExportSnapshot | null,
+  baselineKind: BaselineKind = prior ? 'idb' : null,
+  baselineFileNames: string[] = prior?.fileName ? [prior.fileName] : [],
 ): DiffResult {
   if (!prior) {
     return {
@@ -22,6 +32,8 @@ export function diffAgainstSnapshot(
       unchanged: 0,
       previousImportAt: null,
       previousFileName: null,
+      baselineKind: null,
+      baselineFileNames: [],
     };
   }
 
@@ -50,7 +62,42 @@ export function diffAgainstSnapshot(
     unchanged,
     previousImportAt: prior.importedAt,
     previousFileName: prior.fileName,
+    baselineKind,
+    baselineFileNames,
   };
+}
+
+/**
+ * Newest export = latest activity date inside the file. Ties break on
+ * post count, then the file's lastModified.
+ */
+export function rankExports(exports: LoadedExport[]): {
+  latest: LoadedExport;
+  baselines: LoadedExport[];
+} {
+  const sorted = exports.slice().sort((a, b) => {
+    if (b.lastActivityAt !== a.lastActivityAt) return b.lastActivityAt - a.lastActivityAt;
+    const aCount = a.favorites.length + a.likes.length;
+    const bCount = b.favorites.length + b.likes.length;
+    if (bCount !== aCount) return bCount - aCount;
+    return b.lastModified - a.lastModified;
+  });
+  const [latest, ...baselines] = sorted;
+  return { latest, baselines };
+}
+
+/** Union by post ID; earlier entries win. */
+export function mergeById(groups: ParsedLink[][]): ParsedLink[] {
+  const seen = new Set<string>();
+  const out: ParsedLink[] = [];
+  for (const group of groups) {
+    for (const link of group) {
+      if (seen.has(link.id)) continue;
+      seen.add(link.id);
+      out.push(link);
+    }
+  }
+  return out;
 }
 
 /**
