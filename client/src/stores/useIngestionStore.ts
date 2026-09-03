@@ -53,6 +53,9 @@ export interface ReuploadState {
 
 export type ReuploadDecision = 'skip-done' | 're-develop' | 'clear';
 
+/** What the extraction queue is about to pull. */
+export type QueueScope = 'difference' | 'full' | null;
+
 const EMPTY_DIFF: DiffResult = {
   added: [],
   removed: [],
@@ -83,6 +86,7 @@ interface IngestionState {
   priorSnapshot: ExportSnapshot | null;
   idbSnapshot: ExportSnapshot | null;
   handleMismatch: boolean;
+  queueScope: QueueScope;
 
   setMode: (mode: IngestMode) => void;
   ingestFile: (file: File) => Promise<void>;
@@ -95,6 +99,7 @@ interface IngestionState {
   updateTimeRange: (range: TimeRange) => void;
   updateIdentity: (patch: Partial<ArchiveIdentity>) => void;
   setReuploadDecision: (decision: ReuploadDecision) => void;
+  setQueueScope: (scope: QueueScope) => void;
   clearData: () => void;
   hardReset: (options?: { wipeDiskManifest?: boolean }) => Promise<void>;
   hydrate: (snapshot: PersistedSession) => void;
@@ -130,6 +135,7 @@ const IDLE_EXPORT_FIELDS = {
   priorSnapshot: null as ExportSnapshot | null,
   idbSnapshot: null as ExportSnapshot | null,
   handleMismatch: false,
+  queueScope: null as QueueScope,
 };
 
 export const useIngestionStore = create<IngestionState>((set, get) => ({
@@ -234,6 +240,8 @@ export const useIngestionStore = create<IngestionState>((set, get) => ({
   setCreatorError: (error) => set({ creatorError: error }),
 
   setReuploadDecision: (decision) => set({ reuploadDecision: decision }),
+
+  setQueueScope: (scope) => set({ queueScope: scope }),
 
   updateConfig: (patch) => {
     const cfg = { ...get().ingestConfig, ...patch };

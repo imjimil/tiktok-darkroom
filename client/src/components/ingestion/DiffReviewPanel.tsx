@@ -30,14 +30,20 @@ export function DiffReviewPanel({ diff, filteredCount, onDevelopDelta, onDevelop
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.2fr]">
         <div className="p-8 md:p-10 border-b lg:border-b-0 lg:border-r border-black/5 flex flex-col gap-8">
           <div>
-            <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] mb-2">
+            <p className="font-mono text-[9px] text-dk-accent uppercase tracking-[0.2em] mb-2">
+              Difference only
+            </p>
+            <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] mb-3">
               {previousLabel}
             </p>
             <h3 className="font-display italic text-3xl md:text-4xl text-dk-silver leading-tight">
               {newCount > 0
-                ? <>You've added <span className="text-dk-accent">{newCount.toLocaleString()}</span> new {newCount === 1 ? 'post' : 'posts'} since then.</>
-                : 'Nothing new since your last import.'}
+                ? <>{newCount.toLocaleString()} {newCount === 1 ? 'post' : 'posts'} not in the older export.</>
+                : 'Nothing new to download.'}
             </h3>
+            <p className="font-body text-sm text-dk-silver-dim leading-relaxed mt-3 max-w-md">
+              The primary button pulls only these. Entire export still scans everything — already-saved files are skipped if you pick the same folder.
+            </p>
           </div>
 
           <div className="grid grid-cols-3 gap-4">
@@ -66,16 +72,16 @@ export function DiffReviewPanel({ diff, filteredCount, onDevelopDelta, onDevelop
               className="h-14 px-7 bg-dk-silver text-white rounded-full font-body text-sm hover:bg-black transition-all duration-500 shadow-diffused flex items-center gap-3 group disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {newCount > 0
-                ? <>Develop {newCount.toLocaleString()} new {newCount === 1 ? 'frame' : 'frames'}</>
-                : 'Nothing to develop'}
+                ? <>Download the difference ({newCount.toLocaleString()})</>
+                : 'Nothing to download'}
               {newCount > 0 && <ArrowRight weight="bold" className="w-4 h-4 group-hover:translate-x-1 transition-transform" />}
             </button>
             <button
               onClick={onDevelopAll}
               className="h-14 px-6 bg-transparent text-dk-silver-dim hover:text-dk-silver rounded-full font-body text-sm hover:bg-black/5 transition-all duration-500"
-              title="Re-queue everything; the on-disk manifest still prevents re-downloading what's already saved."
+              title="Queue the entire latest export. Already-saved files are still skipped if you pick the same folder."
             >
-              Full re-scan ({filteredCount.toLocaleString()})
+              Entire export ({filteredCount.toLocaleString()})
             </button>
           </div>
 
@@ -89,7 +95,7 @@ export function DiffReviewPanel({ diff, filteredCount, onDevelopDelta, onDevelop
         <div className="p-8 md:p-10 bg-dk-bg/40 flex flex-col min-h-[280px]">
           <div className="flex items-center justify-between mb-6">
             <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em]">
-              {diff.baselineKind === 'files' ? 'New since the older export' : 'New since last import'}
+              {diff.baselineKind === 'files' ? 'Only in the new export' : 'Only since last import'}
             </p>
             <span className="font-mono text-[10px] text-dk-silver-dim">
               {newCount > 0 ? `Showing ${Math.min(newCount, 30)} of ${newCount.toLocaleString()}` : '—'}

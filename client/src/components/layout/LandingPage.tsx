@@ -11,9 +11,9 @@ import {
   ArrowRight,
   ShieldCheck,
   DownloadSimple,
-  Faders,
   ImagesSquare,
   CaretRight,
+  Copy,
 } from '@phosphor-icons/react';
 import { useUIStore } from '../../stores/useUIStore';
 
@@ -81,8 +81,8 @@ function Hero({ onEnter }: { onEnter: () => void }) {
             variants={heroItem}
             className="font-body text-base md:text-lg text-dk-silver-dim max-w-md md:max-w-lg leading-relaxed mb-7 md:mb-8"
           >
-            Recover the slideshows you saved. Pull from anyone public.
-            Everything stays in your browser — no uploads, no cloud.
+            Recover the slideshows you saved. Drop a new TikTok JSON next to the
+            older one — we download only the difference.
           </motion.p>
 
           <motion.div variants={heroItem} className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
@@ -193,18 +193,18 @@ function StickyHeader({ scrolled, onEnter }: { scrolled: boolean; onEnter: () =>
 const STEPS = [
   {
     icon: DownloadSimple,
-    title: 'Request export',
-    body: 'Open TikTok → Settings → Account → Download your data. Pick JSON format. TikTok emails you a link.',
+    title: 'Get a new JSON',
+    body: 'TikTok → Settings → Account → Download your data. Pick JSON. That’s the new export.',
   },
   {
-    icon: Faders,
-    title: 'Drop the file',
-    body: 'Open Darkroom, drop one JSON or several over time. We parse in the browser and develop only what is new.',
+    icon: Copy,
+    title: 'Drop old + new',
+    body: 'Drop the new file, then the JSON from last time. One file is a full download. Two files is the difference.',
   },
   {
     icon: ImagesSquare,
-    title: 'Develop the archive',
-    body: 'Pick favorites, likes, or any creator. We pull the full-resolution slideshow images straight to your downloads folder.',
+    title: 'Download the difference',
+    body: 'We match posts by ID and pull only slideshows that weren’t in the older export. Same folder still skips files you already saved.',
   },
 ];
 
@@ -258,6 +258,29 @@ function NarrativeSection() {
           {/* Trailing whitespace card so the last real card can fully snap on mobile. */}
           <li className="md:hidden shrink-0 w-1" aria-hidden />
         </ol>
+
+        <div className="mt-6 md:mt-10 grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5">
+          <div className="bg-white border border-black/5 rounded-[2rem] p-6 md:p-8 shadow-diffused">
+            <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] mb-3">Older export</p>
+            <h4 className="font-display italic text-2xl md:text-3xl text-dk-silver leading-tight mb-3">
+              The JSON you already developed.
+            </h4>
+            <p className="font-body text-sm text-dk-silver-dim leading-relaxed max-w-md">
+              Last time&apos;s file — often named user_data.json. We treat every post ID in it as
+              already seen. Nothing from it is downloaded again.
+            </p>
+          </div>
+          <div className="bg-white border border-dk-accent/20 rounded-[2rem] p-6 md:p-8 shadow-diffused">
+            <p className="font-mono text-[9px] text-dk-accent uppercase tracking-[0.2em] mb-3">New export</p>
+            <h4 className="font-display italic text-2xl md:text-3xl text-dk-silver leading-tight mb-3">
+              The JSON TikTok just sent.
+            </h4>
+            <p className="font-body text-sm text-dk-silver-dim leading-relaxed max-w-md">
+              Often named user_data_tiktok.json. We download only posts that are in this file and
+              not in the older one.
+            </p>
+          </div>
+        </div>
       </div>
     </section>
   );

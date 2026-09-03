@@ -1,4 +1,5 @@
 import { useExtractionStore } from '../../stores/useExtractionStore';
+import { useIngestionStore } from '../../stores/useIngestionStore';
 import { useUIStore } from '../../stores/useUIStore';
 import { Play, Pause, FolderOpen, Archive, ArrowRight, BookmarkSimple, Clock, Lightning } from '@phosphor-icons/react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -20,6 +21,8 @@ export function ExtractionPanel() {
   const resume = useExtractionStore((s) => s.resume);
   const shelve = useExtractionStore((s) => s.shelve);
   const setViewMode = useUIStore((s) => s.setViewMode);
+  const queueScope = useIngestionStore((s) => s.queueScope);
+  const isDifference = queueScope === 'difference';
 
   const progressPercent = totalLinks > 0 ? (cursorIndex / totalLinks) * 100 : 0;
   const isWorking = phase === 'extracting';
@@ -33,21 +36,29 @@ export function ExtractionPanel() {
   };
 
   const headerLabel = isPreflight
-    ? 'Pre-flight check'
+    ? isDifference
+      ? 'Difference'
+      : 'Entire export'
     : isSelectingStorage
       ? 'Awaiting configuration'
       : isWorking
-        ? 'Active sequence'
+        ? isDifference
+          ? 'Difference'
+          : 'Entire export'
         : phase === 'complete'
           ? 'System offline'
           : 'System standby';
 
   const headerTitle = isPreflight
-    ? 'Set expectations'
+    ? isDifference
+      ? 'Downloading the difference'
+      : 'Downloading the entire export'
     : isSelectingStorage
       ? 'Storage selection'
       : isWorking
-        ? 'Developing prints'
+        ? isDifference
+          ? 'Developing new frames'
+          : 'Developing the full set'
         : phase === 'complete'
           ? 'Archive complete'
           : 'Pipeline paused';
@@ -109,6 +120,7 @@ export function ExtractionPanel() {
             <PreflightCard
               key="preflight"
               totalLinks={totalLinks}
+              isDifference={isDifference}
               onContinue={beginStorageSelection}
               onCancel={() => setViewMode('ingest')}
             />
@@ -235,11 +247,12 @@ export function ExtractionPanel() {
 
 interface PreflightCardProps {
   totalLinks: number;
+  isDifference: boolean;
   onContinue: () => void;
   onCancel: () => void;
 }
 
-function PreflightCard({ totalLinks, onContinue, onCancel }: PreflightCardProps) {
+function PreflightCard({ totalLinks, isDifference, onContinue, onCancel }: PreflightCardProps) {
   const estimatedMinutes = Math.ceil((totalLinks * RATE_LIMIT_MS) / 60000);
   const hours = Math.floor(estimatedMinutes / 60);
   const minutes = estimatedMinutes % 60;
@@ -257,11 +270,21 @@ function PreflightCard({ totalLinks, onContinue, onCancel }: PreflightCardProps)
       className="flex-1 flex items-center justify-center"
     >
       <div className="w-full max-w-3xl bg-white shadow-diffused rounded-[2.5rem] border border-black/5 p-6 md:p-14">
-        <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] mb-4">
-          Heads up
+        <p className="font-mono text-[9px] text-dk-accent uppercase tracking-[0.2em] mb-4">
+          {isDifference ? 'Difference only' : 'Entire export'}
         </p>
         <h3 className="font-display italic text-3xl md:text-5xl text-dk-silver leading-tight mb-8">
-          You've got <span className="text-dk-accent">{totalLinks.toLocaleString()}</span> bookmarks. This will take a while.
+          {isDifference ? (
+            <>
+              {totalLinks.toLocaleString()} new {totalLinks === 1 ? 'post' : 'posts'} — not in the older
+              export.
+            </>
+          ) : (
+            <>
+              You&apos;ve got <span className="text-dk-accent">{totalLinks.toLocaleString()}</span>{' '}
+              posts in this export.
+            </>
+          )}
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-10">

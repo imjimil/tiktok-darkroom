@@ -73,10 +73,10 @@ export function ExportDropPanel() {
               </div>
               <div className="min-w-0">
                 <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] mb-1">
-                  Add another export
+                  Older export
                 </p>
                 <p className="font-display italic text-xl md:text-2xl text-dk-silver leading-tight">
-                  Drop an older JSON to develop only what&apos;s new.
+                  Drop the JSON from last time to download only the difference.
                 </p>
               </div>
             </motion.div>
@@ -93,19 +93,23 @@ export function ExportDropPanel() {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] mb-2">
-                  Your data export
+                  New export, then older
                 </p>
                 <h3 className="font-display italic text-2xl md:text-4xl text-dk-silver leading-tight mb-3">
-                  Drop your TikTok export.
+                  Drop the new JSON. Add the old one.
                 </h3>
                 <p className="font-body text-sm text-dk-silver-dim leading-relaxed max-w-xl mb-4">
-                  One file or several over time. Parsed locally — we develop only the posts that
-                  aren&apos;t in the older dumps.
+                  One file downloads the entire export. Two files — new plus the one from last time —
+                  download only posts that weren&apos;t in the older dump.
                 </p>
-                <span className="inline-flex items-center gap-2 bg-dk-bg border border-black/5 rounded-full px-3 py-1.5 font-mono text-[10px] text-dk-silver-dim tracking-wide max-w-full">
-                  <span className="w-1 h-1 rounded-full bg-dk-accent" />
-                  <span className="truncate">user_data_tiktok.json</span>
-                </span>
+                <div className="flex flex-wrap gap-2">
+                  <span className="inline-flex items-center gap-2 bg-dk-accent/10 border border-dk-accent/20 rounded-full px-3 py-1.5 font-mono text-[10px] text-dk-accent tracking-wide">
+                    New · user_data_tiktok.json
+                  </span>
+                  <span className="inline-flex items-center gap-2 bg-dk-bg border border-black/5 rounded-full px-3 py-1.5 font-mono text-[10px] text-dk-silver-dim tracking-wide">
+                    Older · user_data.json
+                  </span>
+                </div>
               </div>
             </motion.div>
           )}
@@ -117,6 +121,7 @@ export function ExportDropPanel() {
           {loadedExports.map((exp, idx) => {
             const isLatest = exp.id === latestId;
             const count = exp.favorites.length + exp.likes.length;
+            const paired = loadedExports.length > 1;
             return (
               <motion.li
                 layout
@@ -133,10 +138,15 @@ export function ExportDropPanel() {
                     {exp.identity.handle ? ` · @${exp.identity.handle}` : ''}
                   </p>
                 </div>
-                {isLatest && (
+                {paired && isLatest && (
                   <span className="shrink-0 inline-flex items-center gap-1.5 bg-dk-accent/10 text-dk-accent rounded-full px-2.5 py-1 font-mono text-[8px] uppercase tracking-[0.18em]">
                     <Sparkle weight="fill" className="w-3 h-3" />
-                    Latest
+                    New export
+                  </span>
+                )}
+                {paired && !isLatest && (
+                  <span className="shrink-0 inline-flex items-center rounded-full px-2.5 py-1 font-mono text-[8px] uppercase tracking-[0.18em] bg-dk-bg text-dk-silver-dim border border-black/5">
+                    Older
                   </span>
                 )}
                 <button

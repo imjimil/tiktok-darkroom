@@ -69,7 +69,9 @@ export function IngestHub() {
   const handleDevelop = (developMode: 'delta' | 'all') => {
     if (!hasMatches) return;
     if (developMode === 'delta' && diff && diff.added.length > 0) {
-      useIngestionStore.setState({ parsedLinks: diff.added });
+      useIngestionStore.setState({ parsedLinks: diff.added, queueScope: 'difference' });
+    } else {
+      useIngestionStore.setState({ queueScope: 'full' });
     }
     void startExtraction();
     setViewMode('queue');
@@ -216,12 +218,11 @@ export function IngestHub() {
           disabled={!hasMatches || (hasBaseline && (diff?.added.length ?? 0) === 0)}
           className="h-11 flex-1 px-5 bg-dk-silver text-white rounded-full font-body text-sm hover:bg-black transition-colors duration-500 flex items-center justify-center gap-2 active:translate-y-[1px] disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          Develop{' '}
-          {hasBaseline && diff
-            ? diff.added.length.toLocaleString()
+          {hasBaseline && diff && diff.added.length > 0
+            ? `Difference · ${diff.added.length.toLocaleString()}`
             : hasMatches
-              ? parsedLinks.length.toLocaleString()
-              : ''}
+              ? `Entire export · ${parsedLinks.length.toLocaleString()}`
+              : 'Develop'}
           <ArrowRight weight="bold" className="w-3.5 h-3.5" />
         </button>
       </>
@@ -236,7 +237,9 @@ export function IngestHub() {
       ? 'Load the negatives'
       : step === 'configure'
       ? 'Configure the develop'
-      : 'Final review';
+      : hasBaseline
+        ? 'The difference'
+        : 'Entire export';
 
   const eyebrow = identity?.handle ? `@${identity.handle}` : undefined;
 
@@ -342,12 +345,12 @@ function DevelopCta({
     <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between bg-white border border-black/5 rounded-[2rem] p-6 md:p-8 shadow-diffused">
       <div>
         <p className="font-mono text-[9px] text-dk-silver-dim uppercase tracking-[0.2em] mb-2">
-          {hasMatches ? 'Ready' : 'Filter too narrow'}
+          {hasMatches ? 'Entire export' : 'Filter too narrow'}
         </p>
         <p className="font-display italic text-2xl text-dk-silver">
           {hasMatches ? (
             <>
-              Develop <span className="text-dk-accent">{parsedCount.toLocaleString()}</span>{' '}
+              Download all <span className="text-dk-accent">{parsedCount.toLocaleString()}</span>{' '}
               {parsedCount === 1 ? 'post' : 'posts'}
             </>
           ) : (
@@ -356,7 +359,8 @@ function DevelopCta({
         </p>
         {showAddOlderHint && hasMatches && (
           <p className="font-body text-sm text-dk-silver-dim leading-relaxed mt-3 max-w-md">
-            Add an older export above to skip what you already developed.
+            Drop an older export above if you already developed one — we&apos;ll switch to the
+            difference only.
           </p>
         )}
       </div>
@@ -372,7 +376,7 @@ function DevelopCta({
           disabled={!hasMatches}
           className="h-12 px-7 bg-dk-silver text-white rounded-full font-body text-sm hover:bg-black transition-all duration-500 shadow-diffused flex items-center gap-3 group active:translate-y-[1px] disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          Develop archive
+          Develop entire export
           <ArrowRight weight="bold" className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
         </button>
       </div>
