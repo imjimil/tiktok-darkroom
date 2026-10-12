@@ -25,9 +25,11 @@ import {
 import { clearSession, deleteSnapshot, loadSnapshot, saveSession, saveSnapshot } from '../services/sessionStore';
 import { applyIngestConfig, DEFAULT_INGEST_CONFIG } from '../services/linkFilters';
 import {
+  buildPrior,
   buildSnapshot,
   diffAgainstSnapshot,
   fingerprintIds,
+  handlesMatch,
   mergeById,
   rankExports,
 } from '../services/exportDiff';
@@ -185,7 +187,13 @@ export const useIngestionStore = create<IngestionState>((set, get) => ({
       get().clearData();
       return;
     }
-    await commitLoaded(remaining, get().idbSnapshot, get().ingestConfig);
+    const latestHandle = rankExports(remaining).latest.identity.handle;
+    const currentIdb = get().idbSnapshot;
+    const idbSnapshot =
+      currentIdb && handlesMatch(currentIdb.handle, latestHandle)
+        ? currentIdb
+        : await loadSnapshot(latestHandle);
+    await commitLoaded(remaining, idbSnapshot, get().ingestConfig);
   },
 
   ingestCreatorLinks: async (links, handle) => {
@@ -370,11 +378,14 @@ async function loadAndCommit(
     return;
   }
 
-  let idbSnapshot = replace ? null : useIngestionStore.getState().idbSnapshot;
   const latestHandle = rankExports(parsed).latest.identity.handle;
-  if (replace || !idbSnapshot) {
-    idbSnapshot = await loadSnapshot(latestHandle);
-  }
+  const cachedIdb = replace ? null : useIngestionStore.getState().idbSnapshot;
+  // Always key the baseline to the latest export's handle — never diff
+  // favorites against another archive's snapshot.
+  const idbSnapshot =
+    cachedIdb && handlesMatch(cachedIdb.handle, latestHandle)
+      ? cachedIdb
+      : await loadSnapshot(latestHandle);
 
   const config = useIngestionStore.getState().ingestConfig;
   await commitLoaded(parsed, idbSnapshot, config, errors);
@@ -472,6 +483,8 @@ function deriveFromExports(
   );
   const diff = diffAgainstSnapshot(parsedLinks, prior, baselineKind, baselineFileNames);
 
+  // Persist the full unfiltered set so the next import can re-filter against
+  // whatever Film Gate the user picks then (favorites-only, likes, window).
   const fullSet = applyIngestConfig(favorites, likes, {
     includeFavorites: true,
     includeLikes: true,
@@ -495,36 +508,6 @@ function deriveFromExports(
     nextSnapshot,
     handleMismatch: handles.size > 1,
   };
-}
-
-function buildPrior(
-  latest: LoadedExport,
-  baselines: LoadedExport[],
-  config: IngestConfig,
-  idbSnapshot: ExportSnapshot | null,
-): {
-  prior: ExportSnapshot | null;
-  baselineKind: DiffResult['baselineKind'];
-  baselineFileNames: string[];
-} {
-  if (baselines.length > 0) {
-    const fav = mergeById(baselines.map((b) => b.favorites));
-    const likes = mergeById(baselines.map((b) => b.likes));
-    const filtered = applyIngestConfig(fav, likes, config);
-    const names = baselines.map((b) => b.fileName);
-    const prior = buildSnapshot(filtered, latest.identity.handle, names.join(', '));
-    return { prior, baselineKind: 'files', baselineFileNames: names };
-  }
-
-  if (idbSnapshot && idbSnapshot.fingerprint !== latest.fingerprint) {
-    return {
-      prior: idbSnapshot,
-      baselineKind: 'idb',
-      baselineFileNames: idbSnapshot.fileName ? [idbSnapshot.fileName] : [],
-    };
-  }
-
-  return { prior: null, baselineKind: null, baselineFileNames: [] };
 }
 
 function toLoadedExport(parsed: ParsedExport, file: File): LoadedExport {
