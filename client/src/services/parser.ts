@@ -13,7 +13,7 @@
 //         Likes and Favorites.Like List.ItemFavoriteList
 //         Profile And Settings.Profile Info.ProfileMap
 
-import type { ArchiveIdentity, LinkSource, ParsedLink } from '../types';
+import type { LinkSource, ParsedLink } from '../types';
 
 const TIKTOK_ID_REGEX = /(?:tiktok[v]?\.com)\/.*(?:video|photo)\/(\d+)/i;
 const HUNT_DEPTH = 5;
@@ -52,7 +52,8 @@ interface RawEntry {
 }
 
 export interface ParsedExport {
-  identity: ArchiveIdentity;
+  /** TikTok username from the export's profile section, when present. */
+  handle: string | null;
   favorites: ParsedLink[];
   likes: ParsedLink[];
   foundFavoriteList: boolean;
@@ -63,15 +64,13 @@ export interface ParsedExport {
  * Parse a TikTok data export JSON file and return identity + per-source links.
  * Handles known export shapes; missing sections return empty arrays.
  */
-export function parseExportFile(data: unknown, fileName: string): ParsedExport {
+export function parseExportFile(data: unknown): ParsedExport {
   if (!data || typeof data !== 'object') {
     throw new Error('Invalid JSON: expected an object');
   }
 
   const record = data as Record<string, unknown>;
-  const importedAt = Date.now();
-
-  const identity = parseProfile(record, fileName, importedAt);
+  const handle = Array.isArray(record) ? null : parseHandle(record);
 
   let favoriteList: RawEntry[] | null = null;
   let likeList: RawEntry[] | null = null;
@@ -87,7 +86,7 @@ export function parseExportFile(data: unknown, fileName: string): ParsedExport {
   const likes = likeList ? collectEntries(likeList, 'likes') : [];
 
   return {
-    identity,
+    handle,
     favorites: dedupeBySource(favorites),
     likes: dedupeBySource(likes),
     foundFavoriteList: favoriteList !== null,
@@ -95,47 +94,11 @@ export function parseExportFile(data: unknown, fileName: string): ParsedExport {
   };
 }
 
-/** Returns true if at least one source had any usable entries. */
-export function hasAnyLinks(parsed: ParsedExport): boolean {
-  return parsed.favorites.length > 0 || parsed.likes.length > 0;
-}
-
-export function lastActivityOf(links: ParsedLink[]): number {
-  let max = 0;
-  for (const link of links) {
-    if (link.timestamp > max) max = link.timestamp;
-  }
-  return max;
-}
-
 // ── Profile ──────────────────────────────────
 
-function parseProfile(
-  record: Record<string, unknown>,
-  fileName: string,
-  importedAt: number,
-): ArchiveIdentity {
+function parseHandle(record: Record<string, unknown>): string | null {
   const map = findObject(record, PROFILE_PATHS, PROFILE_MAP_KEYS);
-
-  const handle = asNonEmptyString(map?.['userName']);
-  const displayName = asNonEmptyString(map?.['displayName']);
-  const bio = asNonEmptyString(map?.['bioDescription']);
-  const photo = asNonEmptyString(map?.['profilePhoto']);
-
-  return {
-    handle,
-    displayName,
-    avatarDataUrl: normalizeAvatar(photo),
-    bio,
-    exportImportedAt: importedAt,
-    exportFileName: fileName,
-  };
-}
-
-function normalizeAvatar(raw: string | null): string | null {
-  if (!raw) return null;
-  if (raw.startsWith('data:') || raw.startsWith('http')) return raw;
-  return null;
+  return asNonEmptyString(map?.['userName']);
 }
 
 function asNonEmptyString(value: unknown): string | null {
@@ -253,20 +216,15 @@ function dedupeBySource(links: ParsedLink[]): ParsedLink[] {
   return out;
 }
 
-/** Parse TikTok's "YYYY-MM-DD HH:mm:ss" (optional trailing UTC) into Unix ms. */
+/**
+ * Parse TikTok's "YYYY-MM-DD HH:mm:ss" (optionally suffixed " UTC") into Unix
+ * ms. Export dates are UTC, so they must not be read as local time.
+ */
 export function toTimestamp(date: string): number {
   if (!date) return 0;
-  const trimmed = date.replace(/\s+UTC$/i, '').trim();
-  const d = new Date(trimmed.replace(' ', 'T'));
-  const t = d.getTime();
+  const trimmed = date.replace(/\s*UTC$/i, '').trim();
+  const iso = trimmed.replace(' ', 'T');
+  const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(iso);
+  const t = new Date(hasZone ? iso : `${iso}Z`).getTime();
   return Number.isFinite(t) ? t : 0;
-}
-
-/** Quick stats for the ingest UI. */
-export function getParseStats(parsed: ParsedExport) {
-  return {
-    favorites: parsed.favorites.length,
-    likes: parsed.likes.length,
-    total: parsed.favorites.length + parsed.likes.length,
-  };
 }

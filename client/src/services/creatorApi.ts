@@ -2,19 +2,9 @@
 // TikTok Darkroom — Creator Lookup API Client
 // ──────────────────────────────────────────────
 
-import type { CreatorFeedPage, CreatorProfile, ParsedLink } from '../types';
+import type { CreatorFeedPage, ParsedLink } from '../types';
 
 const API_BASE = '/api';
-
-export async function fetchCreatorProfile(handle: string, signal?: AbortSignal): Promise<CreatorProfile> {
-  const clean = normalizeHandle(handle);
-  const response = await fetch(`${API_BASE}/profile/${encodeURIComponent(clean)}/info`, { signal });
-  const json = await response.json();
-  if (!response.ok || !json?.success) {
-    throw new Error(json?.error || `Profile lookup failed (HTTP ${response.status})`);
-  }
-  return json.data as CreatorProfile;
-}
 
 export async function fetchCreatorFeed(
   handle: string,

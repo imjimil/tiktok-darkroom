@@ -26,6 +26,7 @@ export async function extractDirect(url: string): Promise<ExtractionResult> {
         'Accept-Encoding': 'gzip, deflate, br',
       },
       redirect: 'follow',
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (!response.ok) {

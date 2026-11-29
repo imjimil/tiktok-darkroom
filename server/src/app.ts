@@ -37,7 +37,7 @@ export function createApp() {
         callback(null, true);
         return;
       }
-      if (origins.includes(origin) || origin.endsWith('.vercel.app')) {
+      if (origins.includes(origin)) {
         callback(null, true);
         return;
       }

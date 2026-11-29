@@ -2,20 +2,20 @@
 // TikTok Darkroom — Shared Types (Client)
 // ──────────────────────────────────────────────
 
-/** Where a queued link originated. */
+/** Where a post link came from. */
 export type LinkSource = 'favorites' | 'likes' | 'creator';
 
-/** A parsed link from a TikTok data export or creator feed. */
+/** One post link from a TikTok data export or a creator's feed. */
 export interface ParsedLink {
-  id: string;                // TikTok video ID (numeric string)
-  url: string;               // Original URL
-  date: string;              // "2023-08-09 16:46:04" (export) or ISO-ish (creator)
-  timestamp: number;         // Unix ms — normalized at parse time for sorting/filtering
+  id: string;          // TikTok post ID (numeric string)
+  url: string;
+  date: string;        // "2023-08-09 16:46:04" (UTC)
+  timestamp: number;   // Unix ms
   source: LinkSource;
-  authorHandle?: string;     // Filled for creator-source items; optional for export items
+  authorHandle?: string;
 }
 
-/** Result from the extraction API */
+/** Result from POST /api/extract. */
 export interface ExtractionResult {
   type: 'slideshow' | 'video' | 'error';
   postId?: string;
@@ -26,192 +26,76 @@ export interface ExtractionResult {
   error?: string;
 }
 
-/** A confirmed slideshow with its image URLs */
-export interface SlideshowItem {
-  link: ParsedLink;
-  images: string[];
-  title: string;
-  author: string;
-  createTime: number;
-}
-
-/** A persisted record of a saved image — no transient blob URL. */
-export interface PersistedDownload {
-  postId: string;
-  index: number;
-  filename: string;
-  date: string;
-  source?: LinkSource;       // Optional for backwards compatibility with v1 sessions
-  authorHandle?: string;
-  downloadedAt?: number;
-  /** TikTok handle of the archive that produced this download. Used to scope
-   * manifest skip-state when multiple archives share an output folder. */
-  archiveHandle?: string | null;
-}
-
-/** Display-time view of a saved image (lazy blob URL created on demand). */
-export interface DownloadedImage extends PersistedDownload {
-  blobUrl?: string;
-}
-
-/** A failed extraction or download */
-export interface FailedItem {
-  url: string;
-  postId?: string;
-  error: string;
-  phase: 'identify' | 'download';
-}
-
-/** Extraction pipeline phases */
-export type ExtractionPhase =
-  | 'idle'
-  | 'preflight'
-  | 'selecting-storage'
-  | 'extracting'
-  | 'paused'
-  | 'complete'
-  | 'error';
-
-/** Application view modes */
-export type ViewMode =
-  | 'landing'
-  | 'resume'
-  | 'ingest'
-  | 'contact-sheet'
-  | 'polaroid'
-  | 'queue'
-  | 'failed';
-
-/** Extract API response */
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;
   error?: string;
 }
 
-/** Identity of the archive — who this collection belongs to. */
-export interface ArchiveIdentity {
-  handle: string | null;          // From TikTok export Profile.userName when present
-  displayName: string | null;     // User-editable alias
-  avatarDataUrl?: string | null;  // Optional avatar (data URL kept local)
-  bio?: string | null;
-  exportImportedAt: number | null;
-  exportFileName: string | null;
+/**
+ * The single source of truth for "what's already handled". One record per
+ * post ID, kept on this device (IndexedDB) and mirrored into manifest.json in
+ * the output folder.
+ *
+ *  - done:   every image of the slideshow is saved
+ *  - video:  it's a video, not a slideshow — never downloaded
+ *  - failed: tried and failed; retried on the next run
+ */
+export type PostStatus = 'done' | 'video' | 'failed';
+
+export interface PostRecord {
+  postId: string;
+  status: PostStatus;
+  updatedAt: number;
+  date?: string;
+  title?: string;
+  author?: string;
+  files?: string[];
+  error?: string;
+  attempts?: number;
 }
 
-/** Which sections of the export to ingest, plus filters applied. */
-export interface IngestConfig {
+export type Ledger = Record<string, PostRecord>;
+
+/** What the user loaded: an export file or a creator's feed. */
+export type LoadedSource =
+  | {
+      kind: 'export';
+      fileName: string;
+      handle: string | null;
+      favorites: ParsedLink[];
+      likes: ParsedLink[];
+    }
+  | {
+      kind: 'creator';
+      handle: string;
+      links: ParsedLink[];
+    };
+
+export type TimeRangePreset = 'all' | '30d' | '90d' | '365d';
+
+export interface Filters {
   includeFavorites: boolean;
   includeLikes: boolean;
-  timeRange: TimeRange;
+  range: TimeRangePreset;
 }
 
-/** Time window for filtering parsed links. */
-export interface TimeRange {
-  preset: 'all' | '30d' | '90d' | '365d' | 'custom';
-  customStart?: number | null;    // Unix ms inclusive
-  customEnd?: number | null;      // Unix ms inclusive
+export type Destination = 'folder' | 'zip';
+
+/** A download job that survives reloads. The queue itself is always derived. */
+export interface JobState {
+  destination: Destination;
+  folderName: string | null;
+  startedAt: number;
+  /** Size of the queue when the job started — drives the progress bar. */
+  total: number;
+  zipPart: number;
 }
 
-/** A snapshot of a previously processed export — used for diff comparisons. */
-export interface ExportSnapshot {
-  fingerprint: string;            // Hash of sorted postIds
-  importedAt: number;
-  fileName: string;
-  handle: string | null;
-  postIds: Record<string, { date: string; source: LinkSource }>;
-}
-
-/** Result of diffing a fresh parse against the previous snapshot. */
-export interface DiffResult {
-  added: ParsedLink[];
-  removed: string[];              // postIds present before, absent now (informational)
-  unchanged: number;
-  previousImportAt: number | null;
-  previousFileName: string | null;
-  /** Where the baseline came from. Null when this is a first import. */
-  baselineKind: 'idb' | 'files' | null;
-  baselineFileNames: string[];
-}
-
-/** One TikTok JSON currently loaded in the ingest tray. */
-export interface LoadedExport {
-  id: string;
-  fileName: string;
-  lastModified: number;
-  identity: ArchiveIdentity;
-  favorites: ParsedLink[];
-  likes: ParsedLink[];
-  lastActivityAt: number;
-  fingerprint: string;
-}
-
-/** Counts surfaced in the ingest UI for live preview. */
-export interface IngestCounts {
-  favorites: number;
-  likes: number;
-  creator: number;
-  filteredTotal: number;          // After category + time filters
-  rawTotal: number;               // Before any filter
-}
-
-/** Snapshot of an in-flight extraction session, persisted to IndexedDB. */
-export interface PersistedSession {
-  schemaVersion: 2;
-  fileName: string | null;
-  sessionStartedAt: number;
-  lastActivityAt: number;
-  identity: ArchiveIdentity;
-  ingestConfig: IngestConfig;
-  parsedLinks: ParsedLink[];
-  rawLinks: ParsedLink[];         // All parsed before filters — needed to re-filter on resume
-  phase: ExtractionPhase;
-  storageMethod: 'native' | 'zip' | null;
-  outputDir: string | null;
-  cursorIndex: number;
-  totalLinks: number;
-  savedPhotos: number;
-  slideshows: SlideshowItem[];
-  skippedVideos: string[];
-  failed: FailedItem[];
-  manifest: PersistedDownload[];
-}
-
-/** Earlier v1 session shape — kept for migration. */
-export interface PersistedSessionV1 {
-  schemaVersion: 1;
-  fileName: string | null;
-  sessionStartedAt: number;
-  lastActivityAt: number;
-  parsedLinks: Array<{ id: string; url: string; date: string; source: 'favorites' }>;
-  phase: ExtractionPhase;
-  storageMethod: 'native' | 'zip' | null;
-  outputDir: string | null;
-  cursorIndex: number;
-  totalLinks: number;
-  savedPhotos: number;
-  slideshows: SlideshowItem[];
-  skippedVideos: string[];
-  failed: FailedItem[];
-  manifest: PersistedDownload[];
-}
-
-/** Public profile preview returned from the creator lookup endpoint. */
-export interface CreatorProfile {
-  handle: string;
-  nickname: string;
-  avatarUrl: string | null;
-  bio: string | null;
-  followerCount: number | null;
-  totalPosts: number | null;
-}
-
-/** A single post in a creator's feed, mapped client-side into ParsedLink. */
 export interface CreatorFeedItem {
   postId: string;
   url: string;
-  createTime: number;             // Unix seconds from TikWM
-  /** Best-effort signal — the per-URL identify step is authoritative. */
+  createTime: number;
   likelySlideshow: boolean;
   imageCount: number;
   title: string;

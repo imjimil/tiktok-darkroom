@@ -38,23 +38,32 @@ interface TikWMResponse {
 
 export async function extractFromTikWM(url: string): Promise<ExtractionResult> {
   try {
-    const response = await fetchWithRetry(TIKWM_API, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Accept': 'application/json',
-      },
-      body: `url=${encodeURIComponent(url)}&hd=1`,
-    });
+    let json: TikWMResponse | null = null;
+    for (let attempt = 0; attempt < RATE_LIMIT_RETRIES; attempt++) {
+      const response = await fetchWithRetry(TIKWM_API, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Accept': 'application/json',
+        },
+        body: `url=${encodeURIComponent(url)}&hd=1`,
+      });
 
-    if (!response.ok) {
-      return {
-        type: 'error',
-        error: humanizeTikwmStatus(response.status, 'post'),
-      };
+      if (!response.ok) {
+        return {
+          type: 'error',
+          error: humanizeTikwmStatus(response.status, 'post'),
+        };
+      }
+
+      json = (await response.json()) as TikWMResponse;
+      if (json.code === 0 || !isRateLimitMessage(json.msg)) break;
+      await sleep(1200 * (attempt + 1));
     }
 
-    const json = (await response.json()) as TikWMResponse;
+    if (!json) {
+      return { type: 'error', error: 'TikWM returned no response' };
+    }
 
     if (json.code !== 0 || !json.data) {
       return {
@@ -232,14 +241,22 @@ export async function fetchUserPostsPage(
 const RETRYABLE_STATUSES = new Set([502, 503, 504, 522, 524]);
 const MAX_ATTEMPTS = 3;
 const BASE_DELAY_MS = 600;
+const RATE_LIMIT_RETRIES = 3;
 
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/**
+ * Bounded retry with exponential backoff. Every attempt has a hard timeout so
+ * one hung upstream call can't stall the serialized rate-limiter queue.
+ */
 async function fetchWithRetry(input: string, init: RequestInit): Promise<Response> {
   let lastError: unknown = null;
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     try {
-      const response = await fetch(input, init);
-      if (response.ok || !RETRYABLE_STATUSES.has(response.status)) {
+      const response = await fetch(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      const isLastAttempt = attempt === MAX_ATTEMPTS - 1;
+      if (response.ok || !RETRYABLE_STATUSES.has(response.status) || isLastAttempt) {
         return response;
       }
       lastError = new Error(`HTTP ${response.status}`);
@@ -248,18 +265,20 @@ async function fetchWithRetry(input: string, init: RequestInit): Promise<Respons
     }
 
     if (attempt < MAX_ATTEMPTS - 1) {
-      const delay = BASE_DELAY_MS * Math.pow(2, attempt) + Math.floor(Math.random() * 200);
-      await new Promise((r) => setTimeout(r, delay));
+      await sleep(BASE_DELAY_MS * Math.pow(2, attempt) + Math.floor(Math.random() * 200));
     }
   }
 
-  // Last attempt: re-issue and let the caller see the real response so the
-  // status code reaches the client (instead of swallowing it as an Error).
-  try {
-    return await fetch(input, init);
-  } catch (err) {
-    throw lastError ?? err;
-  }
+  throw lastError ?? new Error('Request failed');
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/** TikWM answers rate-limit hits with HTTP 200 + code -1 + "Free Api Limit". */
+function isRateLimitMessage(msg: string | undefined): boolean {
+  return !!msg && /limit/i.test(msg);
 }
 
 function humanizeTikwmStatus(status: number, kind: 'profile' | 'feed' | 'post'): string {

@@ -1,174 +1,82 @@
-/* ══════════════════════════════════════════════
-   TikTok Darkroom — Global Stylesheet
-   Film-processing inspired design system
-   ══════════════════════════════════════════════ */
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* ── Design Tokens ──────────────────────────── */
+/* Photo-paper palette with a single cyanotype accent. Values are RGB
+   channels so Tailwind's /opacity modifiers work. */
 :root {
-  --dk-bg: #FDFBF7;              /* Warm Cream */
-  --dk-surface: #FFFFFF;         /* Pure White */
-  --dk-surface-hover: #F5F2EB;   /* Slightly darker cream */
-  --dk-silver: #2C2A29;          /* Deep Espresso */
-  --dk-silver-dim: #8C847C;      /* Muted Taupe */
-  --dk-accent: #E8C1C5;          /* Blush Rose */
-  --dk-white: #FFFFFF;
-  --dk-font-mono: 'JetBrains Mono', 'Courier New', monospace;
-  --dk-font-display: '"Playfair Display"', serif;
-  --dk-font-body: '"Plus Jakarta Sans"', system-ui, sans-serif;
+  --paper: 244 245 247;     /* #F4F5F7 */
+  --sheet: 255 255 255;
+  --ink: 20 22 27;          /* #14161B */
+  --muted: 93 100 114;      /* #5D6472 */
+  --rule: 220 223 229;      /* #DCDFE5 */
+  --cyan: 36 67 196;        /* #2443C4 cyanotype */
+  --cyan-wash: 230 234 250;
+  --ok: 31 122 74;
+  --bad: 180 35 24;
+  color-scheme: light;
 }
 
-/* ── Base Reset ─────────────────────────────── */
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html {
-  font-size: 16px;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-body {
-  font-family: var(--dk-font-body);
-  background-color: var(--dk-bg);
-  color: var(--dk-silver);
-  min-height: 100dvh;
-  overflow-x: hidden;
-  -webkit-font-smoothing: antialiased;
-}
-
-#root {
-  min-height: 100dvh;
-}
-
-/* ── Scrollbar ──────────────────────────────── */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: var(--dk-bg);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--dk-surface-hover);
-  border-radius: 10px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--dk-silver-dim);
-}
-
-/* ── Film Grain Texture ─────────────────────── */
-@keyframes grain-shift {
-  0%, 100% { transform: translate(0, 0); }
-  10% { transform: translate(-2%, -3%); }
-  20% { transform: translate(3%, 1%); }
-  30% { transform: translate(-1%, 3%); }
-  40% { transform: translate(2%, -2%); }
-  50% { transform: translate(-3%, 1%); }
-  60% { transform: translate(1%, -1%); }
-  70% { transform: translate(-2%, 2%); }
-  80% { transform: translate(3%, -3%); }
-  90% { transform: translate(-1%, -2%); }
-}
-
-.film-grain {
-  position: relative;
-}
-
-.film-grain::after {
-  content: '';
-  position: absolute;
-  inset: -20%;
-  width: 140%;
-  height: 140%;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.5'/%3E%3C/svg%3E");
-  background-size: 128px 128px;
-  mix-blend-mode: overlay;
-  opacity: 0.05;
-  pointer-events: none;
-  animation: grain-shift 0.3s steps(3) infinite;
-  z-index: 1;
-}
-
-/* ── Scanline Effect (for headers) ──────────── */
-.scanlines {
-  position: relative;
-}
-
-.scanlines::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 2px,
-    rgba(0, 0, 0, 0.08) 2px,
-    rgba(0, 0, 0, 0.08) 4px
-  );
-  pointer-events: none;
-  z-index: 1;
-}
-
-/* ── Easing Utilities ───────────────────────── */
-.ease-out-expo {
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.transition-darkroom {
-  transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* ── Typographic Utilities ──────────────────── */
-.text-balance {
-  text-wrap: balance;
-}
-
-.text-mono {
-  font-family: var(--dk-font-mono);
-}
-
-/* ── Liquid Glass (Restored) ────────────────────── */
-.liquid-glass {
-  background-color: rgba(253, 251, 247, 0.6);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(0, 0, 0, 0.02);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 20px 40px -15px rgba(0, 0, 0, 0.05);
-}
-
-/* ── Negative Index Labels ──────────────────── */
-.negative-index {
-  font-family: var(--dk-font-mono);
-  font-size: 0.6rem;
-  font-weight: 300;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: var(--dk-silver-dim);
-  user-select: none;
-}
-
-/* ── Mobile Adjustments ─────────────────────── */
-@media (max-width: 768px) {
-  ::-webkit-scrollbar {
-    width: 3px;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: 16 18 23;      /* #101217 */
+    --sheet: 26 29 36;
+    --ink: 236 238 242;
+    --muted: 150 157 171;
+    --rule: 49 54 66;
+    --cyan: 132 156 255;
+    --cyan-wash: 33 41 77;
+    --ok: 94 196 138;
+    --bad: 255 128 116;
+    color-scheme: dark;
   }
 }
 
-/* ── Scrollbar-hide utility (used by horizontal carousels) ─── */
-.scrollbar-hide {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-paper text-ink font-sans text-base;
+    min-height: 100dvh;
+  }
+  #root {
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--cyan));
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: rgb(var(--cyan-wash));
+  }
 }
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
+
+/* The one ambient motion: a saved slide develops — grey and soft to clear. */
+@keyframes develop {
+  0% { filter: grayscale(1) blur(6px) brightness(1.6); opacity: 0.2; }
+  60% { filter: grayscale(0.6) blur(1px) brightness(1.1); opacity: 1; }
+  100% { filter: none; opacity: 1; }
 }
+.develop {
+  animation: develop 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes indeterminate {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+.indeterminate {
+  animation: indeterminate 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .develop, .indeterminate { animation: none; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+.safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }

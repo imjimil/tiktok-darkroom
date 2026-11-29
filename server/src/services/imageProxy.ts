@@ -53,6 +53,17 @@ const ATTEMPTS: FetchAttempt[] = [
   },
 ];
 
+/**
+ * Only TikTok / ByteDance image CDNs (and TikWM, which sometimes rehosts) may
+ * be fetched. Without this the endpoint is an open proxy anyone could abuse.
+ */
+const ALLOWED_HOST = /(^|\.)(tiktokcdn(-[a-z0-9]+)?\.com|tiktokcdn\.[a-z.]+|ibyteimg\.com|byteimg\.com|muscdn\.com|tiktok\.com|tiktokv\.com|tikwm\.com)$/i;
+const FETCH_TIMEOUT_MS = 20_000;
+
+export function isAllowedImageHost(host: string): boolean {
+  return ALLOWED_HOST.test(host);
+}
+
 export async function proxyImage(req: Request, res: Response): Promise<void> {
   const imageUrl = req.query.url as string;
 
@@ -64,8 +75,12 @@ export async function proxyImage(req: Request, res: Response): Promise<void> {
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(imageUrl);
-    if (!parsedUrl.protocol.startsWith('http')) {
+    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
       res.status(400).json({ error: 'Invalid URL protocol' });
+      return;
+    }
+    if (!isAllowedImageHost(parsedUrl.hostname)) {
+      res.status(403).json({ error: 'Host not allowed' });
       return;
     }
   } catch {
@@ -80,12 +95,11 @@ export async function proxyImage(req: Request, res: Response): Promise<void> {
 
   for (const attempt of ATTEMPTS) {
     try {
-      const response = await fetch(imageUrl, attempt.init);
+      const response = await fetch(imageUrl, { ...attempt.init, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (response.ok) {
         const contentType = response.headers.get('content-type') || 'image/jpeg';
         res.setHeader('Content-Type', contentType);
         res.setHeader('Cache-Control', 'public, max-age=86400');
-        res.setHeader('Access-Control-Allow-Origin', '*');
         const buffer = Buffer.from(await response.arrayBuffer());
         res.send(buffer);
         return;
