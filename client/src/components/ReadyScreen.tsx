@@ -26,7 +26,7 @@ export function ReadyScreen() {
 
   const links = useMemo(() => selectLinks(source, filters), [source, filters]);
   const sum = useMemo(() => summarize(links, ledger), [links, ledger]);
-  const minutes = Math.max(1, Math.round((sum.toDownload * 4) / 60)); // ~4s per post incl. images
+  const minutes = Math.max(1, Math.round((sum.toDownload * 1.4) / 60)); // measured ~1.3s per post
 
   const title =
     source.kind === 'export'

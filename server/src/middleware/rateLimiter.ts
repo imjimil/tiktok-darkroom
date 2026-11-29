@@ -1,72 +1,67 @@
 // ──────────────────────────────────────────────
-// TikTok Darkroom — Rate Limiter Middleware
+// TikTok Darkroom — Rate Limiter
 // ──────────────────────────────────────────────
-// Queue-based rate limiter that serializes requests
-// to external APIs with a configurable delay.
+// Spaces the *start* of upstream requests (TikWM's free tier allows about
+// one request per second) while letting slow responses overlap. Waiting for
+// each response before starting the next one capped throughput at roughly
+// one post every 4 seconds; overlapping brings it close to one per second.
 
-type QueuedTask = {
-  execute: () => Promise<void>;
-  reject: (reason: unknown) => void;
-};
+type Task = () => Promise<void>;
 
 export class RateLimiter {
-  private queue: QueuedTask[] = [];
-  private processing = false;
-  private delayMs: number;
-  private maxQueueSize: number;
+  private queue: Task[] = [];
+  private running = 0;
+  private lastStart = 0;
+  private timer: NodeJS.Timeout | null = null;
 
-  constructor(delayMs = 1500, maxQueueSize = 100) {
-    this.delayMs = delayMs;
-    this.maxQueueSize = maxQueueSize;
-  }
+  constructor(
+    private readonly minGapMs = 1100,
+    private readonly maxConcurrent = 3,
+    private readonly maxQueueSize = 100,
+  ) {}
 
   get queueLength(): number {
     return this.queue.length;
   }
 
-  async enqueue<T>(fn: () => Promise<T>): Promise<T> {
+  enqueue<T>(fn: () => Promise<T>): Promise<T> {
     if (this.queue.length >= this.maxQueueSize) {
-      throw new Error('Rate limiter queue is full');
+      return Promise.reject(new Error('Rate limiter queue is full'));
     }
-
     return new Promise<T>((resolve, reject) => {
-      this.queue.push({
-        execute: async () => {
-          try {
-            const result = await fn();
-            resolve(result);
-          } catch (err) {
-            reject(err);
-          }
-        },
-        reject,
+      this.queue.push(async () => {
+        try {
+          resolve(await fn());
+        } catch (err) {
+          reject(err);
+        }
       });
-
-      this.processQueue();
+      this.pump();
     });
   }
 
-  private async processQueue(): Promise<void> {
-    if (this.processing) return;
-    this.processing = true;
+  private pump(): void {
+    if (this.timer || this.queue.length === 0 || this.running >= this.maxConcurrent) return;
 
-    while (this.queue.length > 0) {
-      const task = this.queue.shift()!;
-      await task.execute();
-
-      // Wait between requests
-      if (this.queue.length > 0) {
-        await this.delay(this.delayMs);
-      }
+    const wait = this.lastStart + this.minGapMs - Date.now();
+    if (wait > 0) {
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        this.pump();
+      }, wait);
+      return;
     }
 
-    this.processing = false;
-  }
-
-  private delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+    const task = this.queue.shift()!;
+    this.lastStart = Date.now();
+    this.running += 1;
+    void task().finally(() => {
+      this.running -= 1;
+      this.pump();
+    });
+    this.pump();
   }
 }
 
-// Singleton instance for TikWM requests
-export const tikwmLimiter = new RateLimiter(1500, 100);
+// Shared across TikWM calls (extract + creator lookup).
+export const tikwmLimiter = new RateLimiter(1100, 3, 100);

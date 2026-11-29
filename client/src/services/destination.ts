@@ -107,26 +107,30 @@ export class ZipBatch {
     return this.bytes >= ZIP_PART_BYTES;
   }
 
-  addFile(filename: string, blob: Blob): void {
-    this.zip.file(filename, blob);
-    this.bytes += blob.size;
-  }
-
-  /** Mark a post as complete inside this part (not yet saved to the device). */
-  stagePost(record: PostRecord): void {
+  /**
+   * Add a fully downloaded post — its files and its record together, in one
+   * synchronous step, so a part never holds a record without its files.
+   */
+  addPost(record: PostRecord, files: Array<{ name: string; blob: Blob }>): void {
+    for (const f of files) {
+      this.zip.file(f.name, f.blob);
+      this.bytes += f.blob.size;
+    }
     this.staged.push(record);
   }
 
   /** Save the part; returns the posts that are now safely on the device. */
   async save(part: number): Promise<PostRecord[]> {
     if (this.staged.length === 0) return [];
-    const blob = await this.zip.generateAsync({ type: 'blob', compression: 'STORE' });
-    const day = new Date().toISOString().slice(0, 10);
-    saveAs(blob, `darkroom-${day}-part${part}.zip`);
+    // Swap first: posts finishing while this part is written go to the next one.
+    const zip = this.zip;
     const saved = this.staged;
     this.zip = new JSZip();
     this.bytes = 0;
     this.staged = [];
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+    const day = new Date().toISOString().slice(0, 10);
+    saveAs(blob, `darkroom-${day}-part${part}.zip`);
     return saved;
   }
 }

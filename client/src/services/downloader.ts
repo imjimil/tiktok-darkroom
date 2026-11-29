@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────
 // TikTok Darkroom — Downloader
 // ──────────────────────────────────────────────
-// One post at a time, start to finish:
+// Three posts at a time, each start to finish:
 //   look up → download every image → save → record in ledger.
 // A post is recorded only when its outcome is final, so pausing, closing the
 // tab or a crash leaves it pending and it is simply picked up next time.
@@ -17,6 +17,8 @@ import {
 import type { FolderWriter, ZipBatch } from './destination';
 import { extensionFor, filenameFor, pendingLinks } from './ledger';
 
+/** Posts in flight at once. The server spaces TikWM calls ~1.1s apart. */
+const POST_CONCURRENCY = 3;
 const IMAGE_CONCURRENCY = 3;
 const MANIFEST_EVERY = 10;
 
@@ -39,36 +41,47 @@ export interface RunOptions {
 
 export async function runDownloads(opts: RunOptions): Promise<void> {
   const { signal, folder, zip } = opts;
-  const triedThisRun = new Set<string>();
+  const claimed = new Set<string>();
   let sinceManifest = 0;
+  let fatal: unknown = null;
 
-  try {
-    while (!signal.aborted) {
-      const next = pendingLinks(opts.getLinks(), opts.getLedger(), triedThisRun)[0];
-      if (!next) break;
-      triedThisRun.add(next.id);
+  // Claiming is synchronous, so two workers can never take the same post.
+  const claim = (): ParsedLink | null => {
+    const next = pendingLinks(opts.getLinks(), opts.getLedger(), claimed)[0] ?? null;
+    if (next) claimed.add(next.id);
+    return next;
+  };
+
+  const worker = async () => {
+    while (!signal.aborted && fatal === null) {
+      const next = claim();
+      if (!next) return;
       opts.onPostStart?.(next);
 
-      let record: PostRecord;
+      let outcome: PostOutcome;
       try {
-        record = await processPost(next, opts);
+        outcome = await processPost(next, opts);
       } catch (err) {
-        if (isAbort(err)) break;
+        if (isAbort(err)) return;
         const prev = opts.getLedger()[next.id];
-        record = {
-          postId: next.id,
-          status: 'failed',
-          updatedAt: Date.now(),
-          date: next.date,
-          error: err instanceof Error ? err.message : 'Download failed',
-          attempts: (prev?.attempts ?? 0) + 1,
+        outcome = {
+          record: {
+            postId: next.id,
+            status: 'failed',
+            updatedAt: Date.now(),
+            date: next.date,
+            error: err instanceof Error ? err.message : 'Download failed',
+            attempts: (prev?.attempts ?? 0) + 1,
+          },
+          files: [],
         };
       }
 
+      const { record } = outcome;
       const staged = record.status === 'done' && !!zip;
       opts.onPostDone?.(record, staged);
       if (staged) {
-        zip!.stagePost(record);
+        zip!.addPost(record, outcome.files);
         if (zip!.isFull) await opts.commit(await zip!.save(opts.nextZipPart()));
       } else {
         await opts.commit([record]);
@@ -79,6 +92,17 @@ export async function runDownloads(opts: RunOptions): Promise<void> {
         void folder.writeManifest(opts.getLedger());
       }
     }
+  };
+
+  try {
+    await Promise.all(
+      Array.from({ length: POST_CONCURRENCY }, () =>
+        worker().catch((err) => {
+          fatal ??= err;
+        }),
+      ),
+    );
+    if (fatal !== null) throw fatal;
   } finally {
     // Pause, finish or error: anything staged in the ZIP gets saved now.
     if (zip && zip.stagedCount > 0) {
@@ -88,7 +112,13 @@ export async function runDownloads(opts: RunOptions): Promise<void> {
   }
 }
 
-async function processPost(link: ParsedLink, opts: RunOptions): Promise<PostRecord> {
+interface PostOutcome {
+  record: PostRecord;
+  /** Image files, kept only for ZIP mode (folder mode writes them directly). */
+  files: Array<{ name: string; blob: Blob }>;
+}
+
+async function processPost(link: ParsedLink, opts: RunOptions): Promise<PostOutcome> {
   const { signal } = opts;
   const data = await extractPost(link.url, signal);
   const base = {
@@ -100,7 +130,7 @@ async function processPost(link: ParsedLink, opts: RunOptions): Promise<PostReco
   opts.onPostStart?.(link, base.title);
 
   if (data.type !== 'slideshow' || !data.images?.length) {
-    return { ...base, status: 'video', updatedAt: Date.now() };
+    return { record: { ...base, status: 'video', updatedAt: Date.now() }, files: [] };
   }
 
   let urls = data.images;
@@ -136,10 +166,11 @@ async function processPost(link: ParsedLink, opts: RunOptions): Promise<PostReco
     opts.onPhoto?.(blob, filename);
   });
 
-  // Only a fully downloaded slideshow goes into the ZIP part.
-  if (opts.zip) files.forEach((name, i) => opts.zip!.addFile(name, blobs[i]));
-
-  return { ...base, status: 'done', files, updatedAt: Date.now() };
+  return {
+    record: { ...base, status: 'done', files, updatedAt: Date.now() },
+    // Only a fully downloaded slideshow reaches the ZIP part.
+    files: opts.zip ? files.map((name, i) => ({ name, blob: blobs[i] })) : [],
+  };
 }
 
 /** Run `task(i)` for i in [0, count) with bounded concurrency; first error wins. */

@@ -4,7 +4,6 @@
 
 import { Router } from 'express';
 import { extractFromTikWM } from '../services/tikwm.js';
-import { extractDirect } from '../services/directParser.js';
 import { tikwmLimiter } from '../middleware/rateLimiter.js';
 import type { ExtractionResult, ExtractRequest, ExtractBatchRequest } from '../types/index.js';
 
@@ -18,34 +17,14 @@ function isValidTikTokUrl(url: string): boolean {
 }
 
 /**
- * Extract slideshow data from a single TikTok URL
- * Uses TikWM as primary, falls back to direct page parsing
+ * Extract slideshow data via TikWM. (A direct tiktok.com page fallback used to
+ * live here, but TikTok now serves a bot-check stub with no post data, so it
+ * only added a wasted request to every failure.)
  */
 async function extractWithFallback(url: string): Promise<ExtractionResult> {
-  // Primary: TikWM API
-  console.log(`[extract] Trying TikWM for: ${url}`);
-  const tikwmResult = await extractFromTikWM(url);
-
-  if (tikwmResult.type !== 'error') {
-    console.log(`[extract] TikWM success: ${tikwmResult.type} (${tikwmResult.postId})`);
-    return tikwmResult;
-  }
-
-  console.warn(`[extract] TikWM failed: ${tikwmResult.error}. Trying direct parser...`);
-
-  // Fallback: Direct page parsing
-  const directResult = await extractDirect(url);
-
-  if (directResult.type !== 'error') {
-    console.log(`[extract] Direct parser success: ${directResult.type} (${directResult.postId})`);
-    return directResult;
-  }
-
-  console.error(`[extract] All extraction methods failed for: ${url}`);
-  return {
-    type: 'error',
-    error: `All extraction methods failed. TikWM: ${tikwmResult.error}. Direct: ${directResult.error}`,
-  };
+  const result = await extractFromTikWM(url);
+  if (result.type === 'error') console.warn(`[extract] TikWM failed for ${url}: ${result.error}`);
+  return result;
 }
 
 // ── POST /api/extract ────────────────────────

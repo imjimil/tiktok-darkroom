@@ -99,8 +99,7 @@ describe('runDownloads', () => {
       staged: [] as PostRecord[],
       get stagedCount() { return this.staged.length; },
       get isFull() { return false; },
-      addFile: vi.fn(),
-      stagePost(r: PostRecord) { this.staged.push(r); },
+      addPost: vi.fn(function (this: { staged: PostRecord[] }, r: PostRecord, _files: unknown[]) { this.staged.push(r); }),
       save: vi.fn(async function (this: { staged: PostRecord[] }) {
         // At save time nothing has been committed as done yet.
         expect(Object.values(h.getLedger()).filter((r) => r.status === 'done')).toHaveLength(0);
@@ -112,9 +111,10 @@ describe('runDownloads', () => {
       commit: h.commit, folder: null, zip: zip as never, nextZipPart: () => 1,
     });
     expect(saved).toHaveLength(1);
-    expect(saved[0].map((r) => r.postId)).toEqual(['1', '3']);
+    expect(saved[0].map((r) => r.postId).sort()).toEqual(['1', '3']);
     expect(h.getLedger()['1'].status).toBe('done');
-    expect(zip.addFile).toHaveBeenCalledTimes(3);
+    const filesAdded = zip.addPost.mock.calls.flatMap((c) => (c[1]));
+    expect(filesAdded).toHaveLength(3);
   });
 
   it('expired image link refreshes the post once and retries', async () => {
