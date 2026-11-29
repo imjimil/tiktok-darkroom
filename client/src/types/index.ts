@@ -57,14 +57,29 @@ export interface PostRecord {
 
 export type Ledger = Record<string, PostRecord>;
 
+/**
+ * An older export used as the baseline: every post in it counts as already
+ * downloaded. Favorites and likes are kept apart so the comparison follows
+ * the same include toggles as the new export.
+ */
+export interface Baseline {
+  fileName: string;
+  handle: string | null;
+  latestAt: number;
+  favoriteIds: string[];
+  likeIds: string[];
+}
+
 /** What the user loaded: an export file or a creator's feed. */
 export type LoadedSource =
   | {
       kind: 'export';
       fileName: string;
       handle: string | null;
+      latestAt?: number;
       favorites: ParsedLink[];
       likes: ParsedLink[];
+      baseline?: Baseline | null;
     }
   | {
       kind: 'creator';

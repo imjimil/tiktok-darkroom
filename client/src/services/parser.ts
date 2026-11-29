@@ -228,3 +228,10 @@ export function toTimestamp(date: string): number {
   const t = new Date(hasZone ? iso : `${iso}Z`).getTime();
   return Number.isFinite(t) ? t : 0;
 }
+
+/** Latest timestamp in a list — used to tell which export is newer. */
+export function lastActivityOf(links: ParsedLink[]): number {
+  let max = 0;
+  for (const link of links) if (link.timestamp > max) max = link.timestamp;
+  return max;
+}

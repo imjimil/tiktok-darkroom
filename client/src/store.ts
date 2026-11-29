@@ -6,6 +6,7 @@
 
 import { create } from 'zustand';
 import type {
+  Baseline,
   Destination,
   Filters,
   JobState,
@@ -14,9 +15,9 @@ import type {
   ParsedLink,
   PostRecord,
 } from './types';
-import { MISSING_LIST_KEYS_MESSAGE, parseExportFile } from './services/parser';
+import { MISSING_LIST_KEYS_MESSAGE, lastActivityOf, parseExportFile } from './services/parser';
 import { collectCreatorPosts } from './services/creatorApi';
-import { DEFAULT_FILTERS, mergeRecords, pendingLinks, selectLinks } from './services/ledger';
+import { DEFAULT_FILTERS, mergeRecords, pendingLinks, queueLinks } from './services/ledger';
 import {
   FolderWriter,
   ZipBatch,
@@ -29,7 +30,7 @@ import { clearLedger, deleteKv, getKv, loadLedger, putRecords, setKv } from './s
 import { runDownloads } from './services/downloader';
 import { clearImageCache } from './services/imageCache';
 
-export type View = 'download' | 'photos';
+export type View = 'develop' | 'archive';
 
 export interface Thumb {
   key: string;
@@ -71,7 +72,9 @@ interface AppState {
 
   boot: () => Promise<void>;
   setView: (v: View) => void;
-  loadExport: (file: File) => Promise<void>;
+  /** Drop one or two exports in any order; the newer one becomes the main file. */
+  loadExports: (files: File[]) => Promise<void>;
+  removeBaseline: () => Promise<void>;
   loadCreator: (handle: string, onProgress?: (scanned: number) => void) => Promise<void>;
   clearSource: () => Promise<void>;
   setFilters: (patch: Partial<Filters>) => void;
@@ -90,7 +93,7 @@ let wakeLock: WakeLock | null = null;
 
 export const useApp = create<AppState>((set, get) => ({
   booted: false,
-  view: 'download',
+  view: 'develop',
   ledger: {},
   source: null,
   filters: DEFAULT_FILTERS,
@@ -145,44 +148,61 @@ export const useApp = create<AppState>((set, get) => ({
 
   setView: (view) => set({ view }),
 
-  loadExport: async (file) => {
-    if (get().running) return;
+  loadExports: async (files) => {
+    if (get().running || files.length === 0) return;
     set({ loading: true, loadError: null });
     try {
-      const parsed = parseExportFile(JSON.parse(await file.text()));
-      if (!parsed.foundFavoriteList && !parsed.foundLikeList) throw new Error(MISSING_LIST_KEYS_MESSAGE);
-      if (parsed.favorites.length === 0 && parsed.likes.length === 0) {
-        throw new Error('This export has no saved or liked posts.');
-      }
+      const parsed = await Promise.all(files.map(readExport));
+      const current = get().source;
+
+      // Everything we know about: what's loaded plus what was just dropped.
+      const pool: ParsedFile[] = [...parsed];
+      if (current?.kind === 'export') pool.push(sourceAsParsed(current));
+      const unique = dedupeFiles(pool);
+      unique.sort((a, b) => b.latestAt - a.latestAt);
+
+      const [main, ...older] = unique;
+      const previousBaseline = current?.kind === 'export' ? current.baseline ?? null : null;
+      // Older files (including a demoted main file) join any existing baseline.
+      const baseline = mergeBaselines(older.map(toBaseline), previousBaseline ? [previousBaseline] : []);
+
       const source: LoadedSource = {
         kind: 'export',
-        fileName: file.name,
-        handle: parsed.handle,
-        favorites: parsed.favorites,
-        likes: parsed.likes,
+        fileName: main.fileName,
+        handle: main.handle,
+        latestAt: main.latestAt,
+        favorites: main.favorites,
+        likes: main.likes,
+        baseline,
       };
-      // Keep the user's choice, but never end up with an empty selection.
+
       const prev = get().filters;
       let filters: Filters = {
         ...prev,
-        includeFavorites: prev.includeFavorites && parsed.favorites.length > 0,
-        includeLikes: prev.includeLikes && parsed.likes.length > 0,
+        includeFavorites: prev.includeFavorites && main.favorites.length > 0,
+        includeLikes: prev.includeLikes && main.likes.length > 0,
       };
       if (!filters.includeFavorites && !filters.includeLikes) {
-        filters = { ...filters, includeFavorites: parsed.favorites.length > 0, includeLikes: parsed.favorites.length === 0 };
+        filters = { ...filters, includeFavorites: main.favorites.length > 0, includeLikes: main.favorites.length === 0 };
       }
       await replaceSource(source, filters);
+
+      if (pool.length > unique.length) {
+        set({ notice: 'One of those files is identical to one already loaded, so it was ignored.' });
+      }
     } catch (err) {
-      const message =
-        err instanceof SyntaxError
-          ? `${file.name} isn't valid JSON. In TikTok, request your data in JSON format.`
-          : err instanceof Error
-            ? err.message
-            : 'Could not read that file.';
-      set({ loadError: message });
+      set({ loadError: err instanceof Error ? err.message : 'Could not read that file.' });
     } finally {
       set({ loading: false });
     }
+  },
+
+  removeBaseline: async () => {
+    const { source, running } = get();
+    if (running || source?.kind !== 'export') return;
+    const next = { ...source, baseline: null };
+    set({ source: next });
+    await setKv('source', next);
   },
 
   loadCreator: async (handle, onProgress) => {
@@ -360,8 +380,87 @@ export const useApp = create<AppState>((set, get) => ({
 // ── helpers ─────────────────────────────────
 
 function currentLinks(): ParsedLink[] {
-  const { source, filters } = useApp.getState();
-  return selectLinks(source, filters);
+  const { source, filters, ledger } = useApp.getState();
+  return queueLinks(source, filters, ledger);
+}
+
+// ── export files ────────────────────────────
+
+interface ParsedFile {
+  fileName: string;
+  handle: string | null;
+  latestAt: number;
+  favorites: ParsedLink[];
+  likes: ParsedLink[];
+  /** Only present for files that are just a baseline (IDs, no links). */
+  baselineOnly?: Baseline;
+}
+
+async function readExport(file: File): Promise<ParsedFile> {
+  let json: unknown;
+  try {
+    json = JSON.parse(await file.text());
+  } catch {
+    throw new Error(`${file.name} isn't valid JSON. In TikTok, request your data in JSON format.`);
+  }
+  const parsed = parseExportFile(json);
+  if (!parsed.foundFavoriteList && !parsed.foundLikeList) throw new Error(`${file.name}: ${MISSING_LIST_KEYS_MESSAGE}`);
+  if (parsed.favorites.length === 0 && parsed.likes.length === 0) {
+    throw new Error(`${file.name} has no saved or liked posts.`);
+  }
+  return {
+    fileName: file.name,
+    handle: parsed.handle,
+    latestAt: lastActivityOf([...parsed.favorites, ...parsed.likes]) || file.lastModified,
+    favorites: parsed.favorites,
+    likes: parsed.likes,
+  };
+}
+
+function sourceAsParsed(source: Extract<LoadedSource, { kind: 'export' }>): ParsedFile {
+  return {
+    fileName: source.fileName,
+    handle: source.handle,
+    latestAt: source.latestAt ?? lastActivityOf([...source.favorites, ...source.likes]),
+    favorites: source.favorites,
+    likes: source.likes,
+  };
+}
+
+/** Same post IDs = same export, even if renamed. */
+function dedupeFiles(files: ParsedFile[]): ParsedFile[] {
+  const seen = new Set<string>();
+  return files.filter((f) => {
+    const key = [...f.favorites, ...f.likes].map((l) => l.id).sort().join(',');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function toBaseline(f: ParsedFile): Baseline {
+  return {
+    fileName: f.fileName,
+    handle: f.handle,
+    latestAt: f.latestAt,
+    favoriteIds: f.favorites.map((l) => l.id),
+    likeIds: f.likes.map((l) => l.id),
+  };
+}
+
+/** Several older exports combine into one baseline (union of IDs). */
+function mergeBaselines(fresh: Baseline[], existing: Baseline[]): Baseline | null {
+  const all = [...fresh, ...existing];
+  if (all.length === 0) return null;
+  if (all.length === 1) return all[0];
+  const newest = all.reduce((a, b) => (b.latestAt > a.latestAt ? b : a));
+  return {
+    fileName: [...new Set(all.flatMap((b) => b.fileName.split(' + ')))].join(' + '),
+    handle: newest.handle,
+    latestAt: newest.latestAt,
+    favoriteIds: [...new Set(all.flatMap((b) => b.favoriteIds))],
+    likeIds: [...new Set(all.flatMap((b) => b.likeIds))],
+  };
 }
 
 async function replaceSource(source: LoadedSource, filters: Filters) {

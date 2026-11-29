@@ -1,35 +1,22 @@
+/* ══════════════════════════════════════════════
+   Darkroom — warm paper, espresso ink, blush.
+   ══════════════════════════════════════════════ */
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Photo-paper palette with a single cyanotype accent. Values are RGB
-   channels so Tailwind's /opacity modifiers work. */
 :root {
-  --paper: 244 245 247;     /* #F4F5F7 */
-  --sheet: 255 255 255;
-  --ink: 20 22 27;          /* #14161B */
-  --muted: 93 100 114;      /* #5D6472 */
-  --rule: 220 223 229;      /* #DCDFE5 */
-  --cyan: 36 67 196;        /* #2443C4 cyanotype */
-  --cyan-wash: 230 234 250;
-  --ok: 31 122 74;
-  --bad: 180 35 24;
+  --dk-bg: #FDFBF7;            /* warm cream paper */
+  --dk-surface: #FFFFFF;
+  --dk-surface-hover: #F5F2EB;
+  --dk-silver: #2C2A29;        /* deep espresso */
+  --dk-silver-dim: #7A736C;    /* taupe, darkened for readable small text */
+  --dk-accent: #E8C1C5;        /* blush (fills, glow) */
+  --dk-rose: #A8606B;          /* blush deepened for text + numbers */
+  --dk-ok: #4F7A5C;
+  --dk-bad: #C0504D;
   color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: 16 18 23;      /* #101217 */
-    --sheet: 26 29 36;
-    --ink: 236 238 242;
-    --muted: 150 157 171;
-    --rule: 49 54 66;
-    --cyan: 132 156 255;
-    --cyan-wash: 33 41 77;
-    --ok: 94 196 138;
-    --bad: 255 128 116;
-    color-scheme: dark;
-  }
 }
 
 @layer base {
@@ -39,44 +26,68 @@
     text-size-adjust: 100%;
   }
   body {
-    @apply bg-paper text-ink font-sans text-base;
+    @apply bg-dk-bg text-dk-silver font-body;
     min-height: 100dvh;
+    overflow-x: hidden;
   }
-  #root {
-    min-height: 100dvh;
-  }
+  #root { min-height: 100dvh; }
   :focus-visible {
-    outline: 2px solid rgb(var(--cyan));
+    outline: 2px solid var(--dk-rose);
     outline-offset: 3px;
-    border-radius: 6px;
+    border-radius: 9999px;
   }
-  ::selection {
-    background: rgb(var(--cyan-wash));
-  }
+  ::selection { background: var(--dk-accent); }
 }
 
-/* The one ambient motion: a saved slide develops — grey and soft to clear. */
+@layer components {
+  /* Small tracked label — kept at a readable 10–11px. */
+  .eyebrow {
+    @apply font-mono text-[10px] md:text-[11px] uppercase tracking-[0.18em] text-dk-silver-dim;
+  }
+  .card {
+    @apply bg-white border border-black/5 rounded-card shadow-diffused;
+  }
+  .pill {
+    @apply h-14 px-7 rounded-full font-body text-[15px] font-medium inline-flex items-center justify-center gap-3
+      transition-all duration-500 active:translate-y-px disabled:opacity-40 disabled:pointer-events-none;
+  }
+  .pill-dark { @apply bg-dk-silver text-white hover:bg-black shadow-diffused; }
+  .pill-light { @apply bg-white text-dk-silver border border-black/5 hover:border-black/15; }
+  .pill-ghost { @apply text-dk-silver-dim hover:text-dk-silver hover:bg-black/5; }
+}
+
+/* Frosted glass — the mobile tab bar and sticky action bar. */
+.liquid-glass {
+  background-color: rgba(253, 251, 247, 0.7);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 20px 40px -15px rgba(0, 0, 0, 0.08);
+}
+
+.bg-glow {
+  background: radial-gradient(closest-side, rgba(232, 193, 197, 0.35), transparent);
+}
+
+/* A saved slide develops in the tray: pale and soft to sharp. */
 @keyframes develop {
-  0% { filter: grayscale(1) blur(6px) brightness(1.6); opacity: 0.2; }
-  60% { filter: grayscale(0.6) blur(1px) brightness(1.1); opacity: 1; }
+  0% { filter: grayscale(1) blur(8px) brightness(1.7) sepia(0.2); opacity: 0.25; }
+  55% { filter: grayscale(0.5) blur(1.5px) brightness(1.1) sepia(0.1); opacity: 1; }
   100% { filter: none; opacity: 1; }
 }
-.develop {
-  animation: develop 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-@keyframes indeterminate {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(250%); }
-}
-.indeterminate {
-  animation: indeterminate 1.4s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .develop, .indeterminate { animation: none; }
-  *, *::before, *::after { transition-duration: 0.01ms !important; }
-}
+.develop { animation: develop 1.8s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 .tabular { font-variant-numeric: tabular-nums; }
+.text-balance { text-wrap: balance; }
 .safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+.scrollbar-hide { scrollbar-width: none; }
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--dk-bg); }
+::-webkit-scrollbar-thumb { background: var(--dk-surface-hover); border-radius: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .develop { animation: none; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

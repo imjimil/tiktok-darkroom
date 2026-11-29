@@ -103,3 +103,33 @@ describe('manifest', () => {
     expect(mergeRecords(ledger, [{ postId: 'a', status: 'failed', updatedAt: 500 }]).changed).toHaveLength(0);
   });
 });
+
+describe('compare with an older export', () => {
+  const newer: LoadedSource = {
+    kind: 'export', fileName: 'new.json', handle: 'me',
+    favorites: [link('1', '2024-01-01 10:00:00'), link('2', '2024-02-01 10:00:00'), link('4', '2024-03-01 10:00:00')],
+    likes: [link('5', '2024-03-01 10:00:00', 'likes')],
+    // Old export: 1 was a favorite, 4 was only *liked*, 9 is gone now.
+    baseline: { fileName: 'old.json', handle: 'me', latestAt: 0, favoriteIds: ['1', '9'], likeIds: ['4', '5'] },
+  };
+  const favOnly = { includeFavorites: true, includeLikes: false, range: 'all' as const };
+
+  it('downloads only posts not in the older export', async () => {
+    const { queueLinks } = await import('../ledger');
+    expect(queueLinks(newer, favOnly, {}).map((l) => l.id).sort()).toEqual(['2', '4']);
+  });
+  it('a post only liked before but bookmarked now still counts as new', async () => {
+    const { queueLinks } = await import('../ledger');
+    expect(queueLinks(newer, favOnly, {}).some((l) => l.id === '4')).toBe(true);
+  });
+  it('a post that failed before is retried even if the older export had it', async () => {
+    const { queueLinks } = await import('../ledger');
+    const ledger: Ledger = { '1': { postId: '1', status: 'failed', updatedAt: 1 } };
+    expect(queueLinks(newer, favOnly, ledger).map((l) => l.id).sort()).toEqual(['1', '2', '4']);
+  });
+  it('compares counts', async () => {
+    const { baselineIds, compareExports, selectLinks } = await import('../ledger');
+    const ids = baselineIds(newer.kind === 'export' ? newer.baseline : null, favOnly);
+    expect(compareExports(selectLinks(newer, favOnly), ids, {})).toEqual({ added: 2, inBoth: 1, removed: 1, retrying: 0 });
+  });
+});

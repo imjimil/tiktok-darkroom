@@ -5,7 +5,7 @@
 // Everything the UI shows — what's new, what's saved, what failed — is
 // derived from (loaded links) × (ledger). No snapshots, no cursors.
 
-import type { Filters, Ledger, LoadedSource, ParsedLink, PostRecord } from '../types';
+import type { Baseline, Filters, Ledger, LoadedSource, ParsedLink, PostRecord } from '../types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -48,6 +48,62 @@ function rangeStart(range: Filters['range'], now: number): number | null {
     case '365d': return now - 365 * DAY_MS;
     default: return null;
   }
+}
+
+// ── Comparing with an older export ───────────
+
+/** Baseline IDs that apply under the current include toggles. */
+export function baselineIds(baseline: Baseline | null | undefined, filters: Filters): Set<string> | null {
+  if (!baseline) return null;
+  const ids = new Set<string>();
+  if (filters.includeFavorites) baseline.favoriteIds.forEach((id) => ids.add(id));
+  if (filters.includeLikes) baseline.likeIds.forEach((id) => ids.add(id));
+  return ids;
+}
+
+/**
+ * Drop posts the older export already had. Safety net: a post this device
+ * knows failed before is kept, so a failed download can't hide behind the
+ * baseline forever.
+ */
+export function excludeBaseline(links: ParsedLink[], ids: Set<string> | null, ledger: Ledger): ParsedLink[] {
+  if (!ids) return links;
+  return links.filter((l) => !ids.has(l.id) || ledger[l.id]?.status === 'failed');
+}
+
+export interface Comparison {
+  /** In the new export but not the older one. */
+  added: number;
+  /** In both exports. */
+  inBoth: number;
+  /** In the older export only (unsaved or removed since). */
+  removed: number;
+  /** In both, but this device saw them fail — downloaded again. */
+  retrying: number;
+}
+
+export function compareExports(links: ParsedLink[], ids: Set<string> | null, ledger: Ledger): Comparison | null {
+  if (!ids) return null;
+  const c: Comparison = { added: 0, inBoth: 0, removed: 0, retrying: 0 };
+  const seen = new Set<string>();
+  for (const l of links) {
+    seen.add(l.id);
+    if (ids.has(l.id)) {
+      c.inBoth += 1;
+      if (ledger[l.id]?.status === 'failed') c.retrying += 1;
+    } else {
+      c.added += 1;
+    }
+  }
+  for (const id of ids) if (!seen.has(id)) c.removed += 1;
+  return c;
+}
+
+/** The posts to work through: picked, minus the older export's. */
+export function queueLinks(source: LoadedSource | null, filters: Filters, ledger: Ledger, now = Date.now()): ParsedLink[] {
+  const links = selectLinks(source, filters, now);
+  if (source?.kind !== 'export') return links;
+  return excludeBaseline(links, baselineIds(source.baseline, filters), ledger);
 }
 
 /** Done and video posts never need another request. Failed ones do. */
