@@ -11,6 +11,7 @@ Local-first. No account, no login, nothing uploaded.
 ![Vite](https://img.shields.io/badge/Vite-6-2C2A29?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-2C2A29?style=flat-square)
 ![Tests](https://img.shields.io/badge/tests-vitest-A8606B?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-A8606B?style=flat-square)
 
 <img src="docs/screenshots/home.png" alt="Darkroom home screen: drop your TikTok export" width="100%" />
 
@@ -182,6 +183,10 @@ npm run build                     # type-check and build both
 ```
 
 The tests cover the parts that decide whether everything gets downloaded: the compare and queue rules, filenames and dates, `manifest.json` migration, and the downloader's pause, failure, retry and ZIP behavior.
+
+## License
+
+[MIT](LICENSE). Use it, fork it, build on it.
 
 ## Disclaimer
 
