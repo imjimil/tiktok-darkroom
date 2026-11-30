@@ -159,7 +159,13 @@ export const useApp = create<AppState>((set, get) => ({
       const pool: ParsedFile[] = [...parsed];
       if (current?.kind === 'export') pool.push(sourceAsParsed(current));
       const unique = dedupeFiles(pool);
-      unique.sort((a, b) => b.latestAt - a.latestAt);
+      // Newest activity wins; ties go to the bigger file, then the newer file.
+      unique.sort(
+        (a, b) =>
+          b.latestAt - a.latestAt ||
+          b.favorites.length + b.likes.length - (a.favorites.length + a.likes.length) ||
+          (b.modifiedAt ?? 0) - (a.modifiedAt ?? 0),
+      );
 
       const [main, ...older] = unique;
       const previousBaseline = current?.kind === 'export' ? current.baseline ?? null : null;
@@ -319,10 +325,13 @@ export const useApp = create<AppState>((set, get) => ({
           })),
         onPostStart: (link, title) => set({ current: { id: link.id, title } }),
         onPhoto: (blob, filename) => {
-          const url = URL.createObjectURL(blob);
+          // The tray shows one cover slide per post, so frames have time to
+          // come into focus instead of being replaced mid-develop.
+          const isCover = /_01\.[a-z]+$/.test(filename);
+          const url = isCover ? URL.createObjectURL(blob) : null;
           set((s) => {
-            const thumbs = [{ key: filename, url }, ...s.thumbs];
-            for (const old of thumbs.splice(12)) URL.revokeObjectURL(old.url);
+            const thumbs = url ? [{ key: filename, url }, ...s.thumbs] : s.thumbs;
+            if (url) for (const old of thumbs.splice(12)) URL.revokeObjectURL(old.url);
             return { thumbs, stats: s.stats && { ...s.stats, photos: s.stats.photos + 1 } };
           });
         },
@@ -392,8 +401,7 @@ interface ParsedFile {
   latestAt: number;
   favorites: ParsedLink[];
   likes: ParsedLink[];
-  /** Only present for files that are just a baseline (IDs, no links). */
-  baselineOnly?: Baseline;
+  modifiedAt?: number;
 }
 
 async function readExport(file: File): Promise<ParsedFile> {
@@ -414,6 +422,7 @@ async function readExport(file: File): Promise<ParsedFile> {
     latestAt: lastActivityOf([...parsed.favorites, ...parsed.likes]) || file.lastModified,
     favorites: parsed.favorites,
     likes: parsed.likes,
+    modifiedAt: file.lastModified,
   };
 }
 
