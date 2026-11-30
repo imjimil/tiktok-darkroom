@@ -1,11 +1,62 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { animate, motion, useReducedMotion } from 'framer-motion';
 import { WarningCircle, Info, X } from '@phosphor-icons/react';
 
 export const spring = { type: 'spring', stiffness: 110, damping: 20 } as const;
 
 export const fmt = (n: number) => n.toLocaleString();
 export const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
+
+/** A number that counts to its new value, so a change is visible as a change. */
+export function Count({ value, className = '' }: { value: number; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const shown = useRef(value);
+  const reduce = useReducedMotion();
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const from = shown.current;
+    if (reduce || from === value) {
+      shown.current = value;
+      el.textContent = fmt(value);
+      return;
+    }
+    const controls = animate(from, value, {
+      duration: Math.min(0.9, 0.35 + Math.abs(value - from) * 0.02),
+      ease: [0.22, 1, 0.36, 1],
+      onUpdate: (v) => {
+        shown.current = Math.round(v);
+        el.textContent = fmt(shown.current);
+      },
+    });
+    return () => controls.stop();
+  }, [value, reduce]);
+  return (
+    <span ref={ref} className={`tabular ${className}`}>
+      {fmt(shown.current)}
+    </span>
+  );
+}
+
+/** A grease-pencil tick that draws itself: the same hand as the logo's loop. */
+export function DrawnCheck({ className = '' }: { className?: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <svg viewBox="0 0 32 32" className={className} aria-hidden>
+      <motion.path
+        d="M6.5 17.2C8.6 18.6 10.9 20.9 12.6 23.6C15.6 16.4 20.2 10.6 26.2 6.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={reduce ? false : { pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ duration: 0.7, delay: 0.25, ease: [0.65, 0, 0.35, 1] }}
+      />
+    </svg>
+  );
+}
 
 type Tone = 'dark' | 'light' | 'ghost';
 // Written out in full so the CSS build keeps them.
@@ -53,9 +104,10 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(o.value)}
-            className={`relative ${fill ? 'flex-1 sm:flex-none' : ''} h-10 px-3 sm:px-4 md:px-5 rounded-full font-body text-sm whitespace-nowrap transition-colors duration-300 ${
-              active ? 'text-dk-silver' : 'text-dk-silver-dim hover:text-dk-silver'
+            className={`relative ${fill ? 'flex-1 sm:flex-none' : ''} h-10 px-3 sm:px-4 md:px-5 rounded-full text-sm whitespace-nowrap transition-colors duration-300 ${
+              active ? 'text-dk-silver font-semibold' : 'text-dk-silver-dim hover:text-dk-silver font-medium'
             }`}
+            style={{ fontStretch: '108%' }}
           >
             {active && (
               <motion.span
@@ -99,9 +151,9 @@ export function Chip({
         checked ? 'bg-dk-silver text-white border-dk-silver shadow-diffused' : 'bg-white text-dk-silver-dim border-black/5 hover:text-dk-silver'
       }`}
     >
-      {icon}
-      <span className="font-body text-sm">{label}</span>
-      <span className={`font-mono text-[11px] tabular ${checked ? 'text-white/70' : 'text-dk-silver-dim'}`}>{fmt(count)}</span>
+      <span key={String(checked)} className={checked ? 'pop inline-flex' : 'inline-flex'}>{icon}</span>
+      <span className="text-sm font-semibold" style={{ fontStretch: '108%' }}>{label}</span>
+      <span className={`text-sm tabular ${checked ? 'text-white/70' : 'text-dk-silver-dim'}`}>{fmt(count)}</span>
     </button>
   );
 }
@@ -119,11 +171,11 @@ export function Stat({
 }) {
   return (
     <div className="min-w-0">
-      <p className="eyebrow mb-2 leading-snug">{label}</p>
-      <p className={`font-display italic text-3xl md:text-4xl leading-none tabular ${accent ? 'text-dk-rose' : 'text-dk-silver'}`}>
-        {typeof value === 'number' ? fmt(value) : value}
+      <p className="label mb-2.5">{label}</p>
+      <p className={`t-num text-[1.75rem] md:text-[2.25rem] ${accent ? 'text-dk-rose' : 'text-dk-silver'}`} style={{ fontStretch: '100%', letterSpacing: '-0.03em' }}>
+        {typeof value === 'number' ? <Count value={value} /> : value}
       </p>
-      {hint && <p className="font-body text-xs text-dk-silver-dim mt-2">{hint}</p>}
+      {hint && <p className="text-xs text-dk-silver-dim mt-2">{hint}</p>}
     </div>
   );
 }
@@ -149,7 +201,7 @@ export function Notice({
       }`}
     >
       <Icon weight="light" className={`w-5 h-5 shrink-0 mt-0.5 ${tone === 'error' ? 'text-dk-bad' : 'text-dk-rose'}`} />
-      <div className="flex-1 font-body text-sm text-dk-silver leading-relaxed">{children}</div>
+      <div className="flex-1 text-sm text-dk-silver leading-relaxed">{children}</div>
       {onDismiss && (
         <button type="button" onClick={onDismiss} aria-label="Dismiss" className="w-8 h-8 -m-1 rounded-full flex items-center justify-center text-dk-silver-dim hover:bg-black/5">
           <X weight="bold" className="w-3.5 h-3.5" />

@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Pause, Play, ArrowClockwise, ImagesSquare, Check, WarningCircle } from '@phosphor-icons/react';
+import { Pause, Play, ArrowClockwise, ImagesSquare, WarningCircle } from '@phosphor-icons/react';
 import { useApp } from '../store';
 import { queueLinks, summarize } from '../services/ledger';
-import { Notice, Pill, Stat, fmt, plural, spring } from './ui';
+import { Count, DrawnCheck, Notice, Pill, Stat, plural, spring } from './ui';
 
 export function DevelopScreen() {
   const job = useApp((s) => s.job)!;
@@ -40,19 +40,19 @@ export function DevelopScreen() {
   const eta = useEta(stats, remaining, running);
   const finished = !!job.finishedAt && !running;
   const failedNow = links.filter((l) => ledger[l.id]?.status === 'failed');
+  useTabProgress(running ? Math.floor(pct) : null, finished);
 
   if (finished) {
     return (
       <div className="flex flex-col gap-6 md:gap-8">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
           <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mb-8 shadow-diffused border border-black/5">
-            {sum.failed > 0 ? <WarningCircle weight="light" className="w-7 h-7 text-dk-rose" /> : <Check weight="light" className="w-7 h-7" />}
+            {sum.failed > 0 ? <WarningCircle weight="light" className="w-7 h-7 text-dk-rose" /> : <DrawnCheck className="w-8 h-8 text-dk-rose" />}
           </div>
-          <p className="eyebrow mb-3">Developed</p>
-          <h1 className="font-display italic text-5xl md:text-7xl leading-[0.95] tracking-tight text-balance">
+          <h1 className="t-title">
             {sum.failed > 0 ? 'Developed, with a few misses.' : 'Every frame developed.'}
           </h1>
-          <p className="font-body text-dk-silver-dim mt-5 max-w-lg leading-relaxed">
+          <p className="lede mt-6">
             {job.destination === 'zip'
               ? `Your photos are in ${plural(job.zipPart, 'ZIP file')} in your downloads.`
               : `Your photos are in “${job.folderName ?? folder?.name ?? 'your folder'}”.`}{' '}
@@ -69,21 +69,21 @@ export function DevelopScreen() {
         {failedNow.length > 0 && (
           <details className="card p-6 md:p-8 group">
             <summary className="cursor-pointer list-none flex items-center justify-between">
-              <span className="font-display italic text-xl">What couldn't be saved</span>
-              <span className="eyebrow group-open:hidden">Show</span>
-              <span className="eyebrow hidden group-open:inline">Hide</span>
+              <span className="t-sub">What couldn't be saved</span>
+              <span className="label group-open:hidden">Show</span>
+              <span className="label hidden group-open:inline">Hide</span>
             </summary>
             <ul className="mt-5 divide-y divide-black/5">
               {failedNow.slice(0, 150).map((l) => (
                 <li key={l.id} className="py-3 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-5">
-                  <a href={l.url} target="_blank" rel="noreferrer" className="font-body text-sm font-medium underline underline-offset-4 decoration-dk-accent shrink-0">
+                  <a href={l.url} target="_blank" rel="noreferrer" className="text-sm font-semibold underline underline-offset-4 decoration-dk-accent shrink-0">
                     Open on TikTok
                   </a>
-                  <span className="font-body text-sm text-dk-silver-dim">{ledger[l.id]?.error ?? 'Unknown error'}</span>
+                  <span className="text-sm text-dk-silver-dim">{ledger[l.id]?.error ?? 'Unknown error'}</span>
                 </li>
               ))}
             </ul>
-            <p className="font-body text-xs text-dk-silver-dim mt-4">Posts that were deleted or made private can't be saved.</p>
+            <p className="text-xs text-dk-silver-dim mt-4">Posts that were deleted or made private can't be saved.</p>
           </details>
         )}
 
@@ -96,7 +96,7 @@ export function DevelopScreen() {
           )}
           {job.destination === 'folder' && folder && (
             <Pill tone={sum.failed > 0 ? 'light' : 'dark'} onClick={() => setView('archive')}>
-              <ImagesSquare weight="light" className="w-4 h-4" />
+              <ImagesSquare weight="light" className="nudge w-4 h-4" />
               View archive
             </Pill>
           )}
@@ -112,7 +112,7 @@ export function DevelopScreen() {
     <div className="relative">
       {/* The giant faded percentage, as before. */}
       <div aria-hidden className="pointer-events-none fixed inset-0 flex items-center justify-center md:pl-[300px] opacity-[0.035] z-0">
-        <span className="font-display italic text-[48vw] md:text-[36vw] leading-none tabular">{Math.round(pct)}</span>
+        <span className="t-num text-[48vw] md:text-[34vw]">{Math.round(pct)}</span>
       </div>
 
       <div className="relative z-10 flex flex-col gap-6 md:gap-8">
@@ -120,10 +120,11 @@ export function DevelopScreen() {
 
         <header className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
           <div>
-            <p className="eyebrow mb-3 text-dk-rose" aria-live="polite">
-              {stopping ? 'Pausing after this frame' : paused ? 'Paused' : 'Developing'}
+            <p className="label text-sm mb-4 !text-dk-rose inline-flex items-center gap-2" aria-live="polite">
+              {!paused && <span className="w-1.5 h-1.5 rounded-full bg-dk-rose animate-pulse" aria-hidden />}
+              {stopping ? 'Pausing after this post' : paused ? 'Paused' : 'Developing'}
             </p>
-            <h1 className="font-display italic text-5xl md:text-7xl leading-[0.95] tracking-tight">
+            <h1 className="t-title">
               {paused ? 'Pipeline paused.' : 'Developing frames.'}
             </h1>
           </div>
@@ -148,28 +149,28 @@ export function DevelopScreen() {
         <div className="grid grid-cols-1 lg:grid-cols-[0.85fr_1.15fr] gap-6 md:gap-8">
           <div className="flex flex-col gap-6 md:gap-8">
             <section className="card p-6 md:p-8">
-              <p className="eyebrow mb-6">Progress</p>
+              <h2 className="label mb-6">Progress</h2>
               <div className="h-2 w-full bg-dk-bg rounded-full overflow-hidden mb-6" role="progressbar" aria-valuemin={0} aria-valuemax={job.total} aria-valuenow={done} aria-label="Posts processed">
                 <motion.div className="h-full bg-dk-accent rounded-full" animate={{ width: `${pct}%` }} transition={{ ease: 'easeOut', duration: 0.5 }} />
               </div>
               <div className="flex items-end justify-between gap-4">
                 <div>
-                  <p className="font-display italic text-5xl leading-none tabular">{fmt(done)}</p>
-                  <p className="font-body text-sm text-dk-silver-dim mt-2">of {plural(job.total, 'post')}</p>
+                  <p className="t-num text-[3.25rem]"><Count value={done} /></p>
+                  <p className="text-sm text-dk-silver-dim mt-2">of {plural(job.total, 'post')}</p>
                 </div>
-                <p className="font-body text-sm text-dk-silver-dim text-right">{running ? eta : `${plural(remaining, 'post')} left`}</p>
+                <p className="text-sm text-dk-silver-dim text-right">{running ? eta : `${plural(remaining, 'post')} left`}</p>
               </div>
             </section>
 
             <section className="card p-6 md:p-8 flex flex-col items-center text-center">
-              <p className="font-display italic text-6xl md:text-7xl text-dk-rose leading-none tabular">{fmt(stats?.photos ?? 0)}</p>
-              <p className="eyebrow mt-3">Photos saved this session</p>
+              <p className="t-num text-[3.75rem] md:text-[4.5rem] text-dk-rose"><Count value={stats?.photos ?? 0} /></p>
+              <p className="label mt-3">Photos saved this session</p>
               <div className="grid grid-cols-2 gap-3 w-full mt-6">
                 <MiniStat label="Videos skipped" value={sum.videos} />
                 <MiniStat label="Failed" value={sum.failed} warn={sum.failed > 0} />
               </div>
               <div className="mt-5 px-4 py-2 bg-dk-bg rounded-full border border-black/5 max-w-full">
-                <p className="font-mono text-[10px] text-dk-silver-dim truncate">
+                <p className="label text-xs truncate">
                   {job.destination === 'zip' ? 'Saving as ZIP parts (~80 MB)' : `Saving to ${job.folderName ?? 'your folder'}`}
                 </p>
               </div>
@@ -178,8 +179,8 @@ export function DevelopScreen() {
 
           <section className="card p-6 md:p-8 flex flex-col min-h-[340px]">
             <div className="flex items-center justify-between mb-6">
-              <p className="eyebrow">Developing tray</p>
-              <span className="font-mono text-[10px] text-dk-silver-dim">latest first</span>
+              <h2 className="t-sub text-[1.0625rem]">Developing tray</h2>
+              <span className="label text-xs">Newest first</span>
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
               {Array.from({ length: 8 }, (_, i) => {
@@ -194,11 +195,11 @@ export function DevelopScreen() {
             <div className="mt-6 pt-5 border-t border-black/5 min-h-[3.5rem]" aria-live="polite">
               <AnimatePresence mode="wait">
                 {running && current ? (
-                  <motion.p key={current.id + (current.title ?? '')} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="font-display italic text-lg leading-snug line-clamp-2">
-                    {current.title ? `“${current.title}”` : 'Finding the next post…'}
+                  <motion.p key={current.id + (current.title ?? '')} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={`${current.title ? 'voice text-lg' : 'text-sm text-dk-silver-dim'} leading-snug line-clamp-2`}>
+                    {current.title || 'Finding the next post…'}
                   </motion.p>
                 ) : (
-                  <motion.p key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="font-body text-sm text-dk-silver-dim">
+                  <motion.p key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm text-dk-silver-dim">
                     {paused ? 'Your progress is kept after every post. Closing the tab is safe.' : 'Waiting for the first frame…'}
                   </motion.p>
                 )}
@@ -208,7 +209,7 @@ export function DevelopScreen() {
         </div>
 
         {job.destination === 'zip' && (
-          <p className="font-body text-xs text-dk-silver-dim max-w-xl">
+          <p className="text-xs text-dk-silver-dim max-w-xl">
             A ZIP part saves every ~80 MB and whenever you pause. If your browser asks to allow multiple downloads, choose Allow.
           </p>
         )}
@@ -220,8 +221,8 @@ export function DevelopScreen() {
 function MiniStat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
   return (
     <div className="bg-dk-bg rounded-[1.25rem] border border-black/5 p-4 text-left">
-      <p className="eyebrow mb-1.5">{label}</p>
-      <p className={`font-display italic text-2xl leading-none tabular ${warn ? 'text-dk-bad' : ''}`}>{fmt(value)}</p>
+      <p className="label mb-2">{label}</p>
+      <p className={`t-num text-[1.75rem] ${warn ? 'text-dk-bad' : ''}`}><Count value={value} /></p>
     </div>
   );
 }
@@ -238,4 +239,15 @@ function useEta(stats: { startedAt: number; postsFinished: number } | null, rema
   if (mins < 1) return 'Under a minute left';
   if (mins < 60) return `About ${mins} min left`;
   return `About ${Math.floor(mins / 60)} h ${mins % 60} min left`;
+}
+
+/** While developing, the tab shows progress, so you can keep working elsewhere. */
+function useTabProgress(pct: number | null, finished: boolean) {
+  useEffect(() => {
+    const base = 'Darkroom';
+    document.title = finished ? `(Done) ${base}` : pct !== null ? `(${pct}%) ${base}` : base;
+    return () => {
+      document.title = base;
+    };
+  }, [pct, finished]);
 }

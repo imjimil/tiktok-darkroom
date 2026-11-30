@@ -15,9 +15,10 @@ export default {
         'dk-bad': 'var(--dk-bad)',
       },
       fontFamily: {
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
-        display: ['"Playfair Display"', 'Georgia', 'serif'],
-        body: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        // Archivo carries the whole UI; its width axis is the hierarchy.
+        sans: ['Archivo', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        // Besley italic is the human voice: quotes, post titles, captions.
+        voice: ['Besley', 'Georgia', 'serif'],
       },
       boxShadow: {
         diffused: '0 20px 40px -15px rgba(0,0,0,0.06)',

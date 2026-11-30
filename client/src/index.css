@@ -1,6 +1,8 @@
-/* ══════════════════════════════════════════════
-   Darkroom — warm paper, espresso ink, blush.
-   ══════════════════════════════════════════════ */
+/* Darkroom: warm paper, espresso ink, blush, grease-pencil rose.
+   Type is a photo studio's cabinet card. Archivo (a 19th-century American
+   grotesque) does all the work, its width axis doing the hierarchy;
+   Besley italic (a Clarendon of the same era) speaks for the people in
+   the photos: quotes, titles, captions. */
 
 @tailwind base;
 @tailwind components;
@@ -16,17 +18,23 @@
   --dk-rose: #A8606B;          /* blush deepened for text + numbers */
   --dk-ok: #4F7A5C;
   --dk-bad: #C0504D;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);   /* quint-ish */
   color-scheme: light;
 }
 
 @layer base {
   html {
+    font-kerning: normal;
+    font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-size-adjust: 100%;
   }
   body {
-    @apply bg-dk-bg text-dk-silver font-body;
+    @apply bg-dk-bg text-dk-silver font-sans;
+    font-size: 1rem;
+    line-height: 1.55;
     min-height: 100dvh;
     overflow-x: hidden;
   }
@@ -40,17 +48,80 @@
 }
 
 @layer components {
-  /* Small tracked label — kept at a readable 10–11px. */
-  .eyebrow {
-    @apply font-mono text-[10px] md:text-[11px] uppercase tracking-[0.18em] text-dk-silver-dim;
+  /* ── Type scale (fixed rem, ~1.3 ratio; the hero alone is fluid) ── */
+
+  /* Expanded, tight, heavy: the photo-paper box. */
+  .t-hero {
+    font-stretch: 125%;
+    font-weight: 680;
+    font-size: clamp(2.6rem, 1.4rem + 4.4vw, 5rem);
+    line-height: 0.94;
+    letter-spacing: -0.05em;
+    text-wrap: balance;
   }
+  .t-title {
+    font-stretch: 125%;
+    font-weight: 660;
+    font-size: clamp(2.2rem, 1.5rem + 2.6vw, 3.75rem);
+    line-height: 0.96;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+  }
+  .t-heading {
+    font-stretch: 115%;
+    font-weight: 640;
+    font-size: 1.75rem;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  .t-sub {
+    font-stretch: 112%;
+    font-weight: 620;
+    font-size: 1.25rem;
+    line-height: 1.2;
+    letter-spacing: -0.018em;
+  }
+  /* Numerals: expanded and light, so big counts read as quiet. */
+  .t-num {
+    font-stretch: 125%;
+    font-weight: 300;
+    letter-spacing: -0.04em;
+    line-height: 0.9;
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  /* Small sentence-case label: semi-condensed, medium. */
+  .label {
+    font-stretch: 88%;
+    font-weight: 560;
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    letter-spacing: 0.005em;
+    @apply text-dk-silver-dim;
+  }
+  /* The people in the photos. */
+  .voice {
+    @apply font-voice italic;
+    font-weight: 450;
+    letter-spacing: -0.005em;
+  }
+  .lede { @apply text-dk-silver-dim; font-size: 1.125rem; line-height: 1.55; max-width: 34rem; }
+  .t-hero, .t-title, .t-heading, .t-sub { @apply text-dk-silver; }
   .card {
     @apply bg-white border border-black/5 rounded-card shadow-diffused;
   }
   .pill {
-    @apply h-14 px-7 rounded-full font-body text-[15px] font-medium inline-flex items-center justify-center gap-3
-      transition-all duration-500 active:translate-y-px disabled:opacity-40 disabled:pointer-events-none;
+    @apply h-14 px-7 rounded-full text-[15px] inline-flex items-center justify-center gap-3
+      disabled:opacity-40 disabled:pointer-events-none;
+    font-stretch: 108%;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    transition: background-color 0.3s, border-color 0.3s, color 0.3s, transform 0.25s var(--ease-out);
   }
+  .pill:active { transform: scale(0.97); }
+  /* Trailing arrows lean toward where the button takes you. */
+  .pill .nudge { transition: transform 0.35s var(--ease-out); }
+  .pill:hover .nudge { transform: translateX(3px); }
   .pill-dark { @apply bg-dk-silver text-white hover:bg-black shadow-diffused; }
   .pill-light { @apply bg-white text-dk-silver border border-black/5 hover:border-black/15; }
   .pill-ghost { @apply text-dk-silver-dim hover:text-dk-silver hover:bg-black/5; }
@@ -78,6 +149,14 @@
 .develop { animation: develop 1.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 .tabular { font-variant-numeric: tabular-nums; }
+
+/* A toggled icon gives a small, satisfied pop. */
+@keyframes pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+.pop { animation: pop 0.38s var(--ease-out); }
 .text-balance { text-wrap: balance; }
 .safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
 .scrollbar-hide { scrollbar-width: none; }
@@ -88,6 +167,6 @@
 ::-webkit-scrollbar-thumb { background: var(--dk-surface-hover); border-radius: 10px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .develop { animation: none; }
+  .develop, .pop { animation: none; }
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

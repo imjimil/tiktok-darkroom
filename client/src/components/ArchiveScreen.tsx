@@ -52,16 +52,16 @@ export function ArchiveScreen() {
     <div>
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8 md:mb-12 border-b border-black/5 pb-6 md:pb-8">
         <div>
-          <p className="eyebrow mb-3">“{folder.name}”</p>
-          <h1 className="font-display italic text-5xl md:text-7xl leading-none">Archive</h1>
+          <p className="label text-sm mb-4">“{folder.name}”</p>
+          <h1 className="t-title">Archive</h1>
         </div>
-        <span className="self-start md:self-auto eyebrow bg-black/5 px-4 py-2 rounded-full">
+        <span className="self-start md:self-auto label tabular bg-black/5 px-4 py-2 rounded-full">
           {plural(photos.length, 'frame')} from {plural(ids.size, 'post')}
         </span>
       </header>
 
       {photos.length === 0 ? (
-        <p className="font-body text-dk-silver-dim">Nothing developed into this folder yet.</p>
+        <p className="text-dk-silver-dim">Nothing developed into this folder yet.</p>
       ) : (
         <div className="columns-2 lg:columns-3 xl:columns-4 gap-3 sm:gap-5">
           {photos.slice(0, limit).map((p, i) => (
@@ -108,7 +108,7 @@ const Cell = memo(function Cell({ photo, onOpen }: { photo: Photo; onOpen: () =>
       aria-label={`Open frame ${photo.index + 1} of ${photo.count}${photo.title ? `: ${photo.title}` : ''}`}
       className="group relative block w-full rounded-2xl overflow-hidden bg-dk-surface-hover shadow-[0_10px_20px_-10px_rgba(0,0,0,0.04)] hover:shadow-diffused hover:-translate-y-1 transition-all duration-500"
     >
-      {!loaded && <div className={`aspect-[3/4] ${missing ? '' : 'animate-pulse'} flex items-center justify-center`}>{missing && <span className="font-body text-xs text-dk-silver-dim px-3">File moved</span>}</div>}
+      {!loaded && <div className={`aspect-[3/4] ${missing ? '' : 'animate-pulse'} flex items-center justify-center`}>{missing && <span className="text-xs text-dk-silver-dim px-3">File moved</span>}</div>}
       {url && (
         <img
           src={url}
@@ -120,7 +120,7 @@ const Cell = memo(function Cell({ photo, onOpen }: { photo: Photo; onOpen: () =>
         />
       )}
       {photo.count > 1 && photo.index === 0 && (
-        <span className="absolute top-3 right-3 font-mono text-[10px] bg-white/85 backdrop-blur px-2 py-1 rounded-full border border-black/5">
+        <span className="absolute top-3 right-3 label text-[11px] !text-dk-silver tabular bg-white/85 backdrop-blur px-2 py-1 rounded-full border border-black/5">
           1/{photo.count}
         </span>
       )}
@@ -187,11 +187,11 @@ function Polaroid({
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="flex items-center justify-between px-5 md:px-10 py-4">
-        <span className="eyebrow tabular">
+        <span className="label tabular">
           {fmt(index + 1)} / {fmt(photos.length)}
         </span>
-        <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full bg-white border border-black/5 shadow-diffused flex items-center justify-center">
-          <X weight="bold" className="w-4 h-4" />
+        <button type="button" onClick={onClose} aria-label="Close" className="group w-11 h-11 rounded-full bg-white border border-black/5 shadow-diffused flex items-center justify-center">
+          <X weight="bold" className="w-4 h-4 transition-transform duration-300 group-hover:rotate-90" />
         </button>
       </div>
 
@@ -213,7 +213,7 @@ function Polaroid({
           >
             <div className="flex-1 min-h-0 flex items-center justify-center bg-dk-surface-hover rounded">
               {missing ? (
-                <p className="font-body text-sm text-dk-silver-dim p-10">This file isn't in the folder anymore.</p>
+                <p className="text-sm text-dk-silver-dim p-10">This file isn't in the folder anymore.</p>
               ) : url ? (
                 <img src={url} alt={photo.title ?? ''} draggable={false} className="max-h-[66dvh] md:max-h-[70dvh] max-w-[82vw] md:max-w-[60vw] object-contain" />
               ) : (
@@ -221,8 +221,8 @@ function Polaroid({
               )}
             </div>
             <figcaption className="mt-4 px-1 max-w-[82vw] md:max-w-[60vw]">
-              {photo.title && <p className="font-display italic text-lg leading-snug line-clamp-2">“{photo.title}”</p>}
-              <p className="eyebrow mt-1.5">
+              {photo.title && <p className="voice text-lg leading-snug line-clamp-2">{photo.title}</p>}
+              <p className="label mt-1.5">
                 Frame {photo.index + 1} of {photo.count}
                 {date ? `, saved ${date}` : ''}
               </p>
@@ -244,9 +244,9 @@ function NavButton({ side, disabled, onClick }: { side: 'left' | 'right'; disabl
       onClick={onClick}
       disabled={disabled}
       aria-label={side === 'left' ? 'Previous' : 'Next'}
-      className="hidden md:flex w-12 h-12 shrink-0 rounded-full bg-white border border-black/5 shadow-diffused items-center justify-center disabled:opacity-30 transition-opacity"
+      className="group hidden md:flex w-12 h-12 shrink-0 rounded-full bg-white border border-black/5 shadow-diffused items-center justify-center disabled:opacity-30 transition-[opacity,transform] duration-300 active:scale-95"
     >
-      <Icon weight="bold" className="w-4 h-4" />
+      <Icon weight="bold" className={`w-4 h-4 transition-transform duration-300 ${side === 'left' ? 'group-hover:-translate-x-0.5' : 'group-hover:translate-x-0.5'}`} />
     </button>
   );
 }
